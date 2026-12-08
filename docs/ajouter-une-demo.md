@@ -28,7 +28,7 @@ Ajoutez une entrée dans `demos.json`, ou modifiez celle qui est marquée `"a-ve
   "id": "02-sans-marqueur",
   "titre": "Modèle 3D sur la table",
   "famille": "RA sans marqueur (SLAM)",
-  "description": "Une phrase qui dit ce que l'étudiant va faire.",
+  "description": "Une phrase qui dit ce que l'app va faire.",
   "notions": ["SLAM", "repère local"],
   "page": "index.html",
   "feuille": "carte.html",

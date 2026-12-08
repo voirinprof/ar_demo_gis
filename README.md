@@ -3,8 +3,6 @@
 Des démonstrations de **réalité augmentée** et de **réalité virtuelle** appliquées à la géomatique, à ouvrir
 **dans le navigateur d'un téléphone**, sans app à installer, avec des bibliothèques **open source**.
 
-Préparé pour le cours *Technologies émergentes en géomatique* (Université de Sherbrooke), bloc Visualisation.
-
 ## Les démos
 
 | # | Démo | Famille | État |
@@ -14,13 +12,11 @@ Préparé pour le cours *Technologies émergentes en géomatique* (Université d
 | 03 | [Repères autour de la salle](demos/03-geolocalisee/) | RA géolocalisée | ✅ Prête |
 | 04 | Immersion 360° et splat | RV légère | À venir |
 
-La page d'accueil (`index.html`) lit `demos.json` et affiche chaque démo avec un bouton **QR plein écran**,
-à projeter en classe pour que les étudiants l'ouvrent sur leur téléphone.
 
 ## Structure du dépôt
 
 ```
-demos-xr-geomatique/
+ar_demo_gis/
 ├── index.html              page d'accueil (liste des démos + codes QR)
 ├── demos.json              catalogue des démos : c'est lui qu'on modifie pour en ajouter une
 ├── README.md
@@ -68,10 +64,10 @@ demos-xr-geomatique/
 
 ## Publier sur GitHub Pages
 
-1. Créez un dépôt public, par exemple `demos-xr-geomatique`, et déposez-y le contenu de ce dossier.
+1. Créez un dépôt public, par exemple `ar_demo_gis`, et déposez-y le contenu de ce dossier.
    Sans ligne de commande : *Add file > Upload files*, glissez tous les fichiers et dossiers, puis *Commit*.
 2. *Settings > Pages* : *Deploy from a branch*, branche `main`, dossier `/ (root)`.
-3. Le site est en ligne à `https://<compte>.github.io/demos-xr-geomatique/`.
+3. Le site est en ligne à `https://<compte>.github.io/ar_demo_gis/`.
 
 L'HTTPS, obligatoire pour la caméra, est fourni par GitHub Pages.
 
