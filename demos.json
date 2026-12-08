@@ -28,7 +28,10 @@
         "échelle de la maquette"
       ],
       "statut": "pret",
-      "page": "index.html"
+      "page": "index.html",
+      "variantes": [
+        { "nom": "Mont Orford", "parametres": "?jeu=orford" }
+      ]
     },
     {
       "id": "03-geolocalisee",

@@ -81,6 +81,12 @@ fetch("demos.json").then(r => r.json()).then(cat => {
       }
       const q = document.createElement("button"); q.textContent = "QR plein écran"; q.className = "secondaire";
       q.onclick = () => afficherQR(d.titre, base + (d.page || "")); actions.append(q);
+      for (const v of d.variantes || []) { // même démo ouverte avec des paramètres (ex. ?jeu=orford)
+        const url = base + (d.page || "") + v.parametres;
+        const va = document.createElement("a"); va.href = url; va.textContent = `📱 ${v.nom}`; actions.append(va);
+        const vq = document.createElement("button"); vq.textContent = `QR ${v.nom}`; vq.className = "secondaire";
+        vq.onclick = () => afficherQR(`${d.titre} · ${v.nom}`, url); actions.append(vq);
+      }
     } else {
       actions.innerHTML = "<em style='font-size:13px;color:#888'>À venir</em>";
     }

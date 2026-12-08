@@ -38,6 +38,9 @@ Ajoutez une entrée dans `demos.json`, ou modifiez celle qui est marquée `"a-ve
 
 - `id` doit être identique au nom du dossier.
 - `feuille` est facultatif : un bouton « Feuille » s'affiche seulement s'il est présent.
+- `variantes` est facultatif : la même démo ouverte avec des paramètres d'adresse. Chaque variante ajoute
+  un bouton « 📱 » et un bouton « QR » sur la carte de la démo :
+  `"variantes": [{ "nom": "Mont Orford", "parametres": "?jeu=orford" }]`.
 - `statut` vaut `"pret"` (la carte est cliquable) ou `"a-venir"` (la carte est grisée).
 
 ## 4. Ajouter une bibliothèque
