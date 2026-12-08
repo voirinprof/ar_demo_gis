@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>04 · Diagnostic des sources de données</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #f4f4f2; color: #222; line-height: 1.45; }
+  main { max-width: 760px; margin: auto; }
+  h1 { font-size: 20px; margin: 4px 0 4px; }
+  a { color: #1f5f9a; }
+  button { font-size: 16px; padding: 10px 18px; border-radius: 22px; border: 0; background: #e0a96d; color: #222;
+           font-weight: 700; cursor: pointer; margin: 10px 0; }
+  section { background: #fff; border-radius: 10px; padding: 12px 14px; margin: 10px 0; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  section h2 { font-size: 16px; margin: 0 0 6px; }
+  .resultat { font-family: ui-monospace, monospace; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+  .ok { color: #1d7a32; font-weight: 700; } .echec { color: #b3261e; font-weight: 700; } .attente { color: #777; }
+  #apercu { image-rendering: pixelated; width: 128px; height: 128px; border: 1px solid #ccc; vertical-align: top; margin-top: 6px; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "pbf": "../../lib/pbf/5.2.1/index.js",
+    "@mapbox/point-geometry": "../../lib/point-geometry/1.1.0/index.js",
+    "@mapbox/vector-tile": "../../lib/vector-tile/3.0.0/index.js"
+  }
+}
+</script>
+<script src="../../lib/pmtiles/4.5.0/pmtiles.js"></script>
+</head>
+<body>
+<main>
+  <a href="index.html">← Panorama calculé</a> · <a href="../../">Toutes les démos</a>
+  <h1>Diagnostic des sources de données</h1>
+  <p>Cette page vérifie, depuis <b>ce navigateur et ce réseau</b>, que les deux sources ouvertes de la démo 04
+     répondent (CORS, réseau, édition Overture encore en ligne). Aucune donnée n'est enregistrée.</p>
+  <button id="lancer">▶ Lancer les tests</button>
+
+  <section><h2>1. Relief : tuile Terrarium (AWS Open Data)</h2><div class="resultat attente" id="r1">—</div>
+    <canvas id="apercu" width="256" height="256" hidden></canvas></section>
+  <section><h2>2. Bâtiments : archive PMTiles d'Overture Maps (en-tête et métadonnées)</h2><div class="resultat attente" id="r2">—</div></section>
+  <section><h2>3. Bâtiments : décodage d'une tuile autour de la salle</h2><div class="resultat attente" id="r3">—</div></section>
+</main>
+
+<script type="module">
+import { MNT, tuilesDansCercle, listerEditions, ouvrirOverture, urlArchive, decrireCouche, decoderTuile,
+         hauteurBatiment, provenanceHauteur, fmtNombre } from "./donnees.js";
+
+const $ = id => document.getElementById(id);
+const ecrire = (id, classe, texte) => { $(id).className = "resultat " + classe; $(id).textContent = texte; };
+const pct = (a, b) => b ? `${Math.round(100 * a / b)} %` : "—";
+
+async function test1(cfg, salle) {
+  ecrire("r1", "attente", "Lecture…");
+  const z = cfg.relief.proche.zoom, [t] = tuilesDansCercle(salle, 1, z);
+  const url = cfg.relief.url.replace("{z}", z).replace("{x}", t.x).replace("{y}", t.y);
+  const mnt = new MNT(cfg.relief.url), t0 = performance.now();
+  const h = await mnt.chargerTuile(t.z, t.x, t.y);
+  if (!h) { ecrire("r1", "echec", `✗ Échec : tuile illisible (réseau coupé ou en-têtes CORS absents)\n${url}`); return; }
+  let min = Infinity, max = -Infinity; for (const v of h) { min = Math.min(min, v); max = Math.max(max, v); }
+  ecrire("r1", "ok", `✓ Tuile ${z}/${t.x}/${t.y} lue en ${Math.round(performance.now() - t0)} ms\n` +
+    `Altitudes de la tuile : ${min.toFixed(0)} à ${max.toFixed(0)} m\n` +
+    `Altitude sous la salle : ${mnt.altitude(salle.lat, salle.lon, z).toFixed(1)} m\n${url}`);
+  const c = $("apercu"), ctx = c.getContext("2d"), img = ctx.createImageData(256, 256); // aperçu en niveaux de gris
+  for (let i = 0; i < h.length; i++) { const g = 255 * (h[i] - min) / (max - min || 1); img.data.set([g, g, g, 255], 4 * i); }
+  ctx.putImageData(img, 0, 0); c.hidden = false;
+}
+
+async function test2(cfg) {
+  ecrire("r2", "attente", "Lecture de la liste des éditions et de l'en-tête…");
+  const o = cfg.overture, lignes = [];
+  try {
+    const eds = await listerEditions(o);
+    lignes.push(`Éditions en ligne : ${eds.join(", ") || "aucune"} (la plus récente : ${eds[0] || "—"})`);
+    if (eds[0] && eds[0] !== o.edition) lignes.push(`⚠️ config.json utilise ${o.edition} : pensez à passer à ${eds[0]}`);
+  } catch (e) { lignes.push(`Liste des éditions illisible : ${e.message}`); }
+  try {
+    const ouv = await ouvrirOverture(o), h = ouv.entete, m = ouv.meta;
+    lignes.unshift(`✓ Archive ouverte : édition ${ouv.edition}` + (ouv.avertissement ? `\n⚠️ ${ouv.avertissement}` : ""));
+    lignes.push(urlArchive(o, ouv.edition));
+    lignes.push(`Zooms : ${h.minZoom} à ${h.maxZoom} · type de tuile : ${h.tileType === 1 ? "MVT (vectorielles)" : h.tileType} · ` +
+                `compression : ${h.tileCompression === 2 ? "gzip" : h.tileCompression} · tuiles : ${fmtNombre(h.numAddressedTiles)}`);
+    if (m.description) lignes.push(`Description : ${m.description}`);
+    for (const c of m.vector_layers || [])
+      lignes.push(`Couche « ${c.id} » (zooms ${c.minzoom}–${c.maxzoom}) : ${Object.keys(c.fields || {}).join(", ")}`);
+    const couche = decrireCouche(m, h, o.couche);
+    if (!couche) lignes.push(`✗ La couche « ${o.couche} » attendue par la démo est absente`);
+    else for (const champ of ["height", "num_floors", "min_height", "sources"])
+      if (!couche.champs.includes(champ)) lignes.push(`⚠️ Champ « ${champ} » absent : la démo utilisera une valeur par défaut`);
+    ecrire("r2", couche ? "ok" : "echec", lignes.join("\n"));
+    return couche ? { ouv, couche } : null;
+  } catch (e) {
+    lignes.unshift(`✗ Échec : ${e.message} (réseau, CORS ou édition retirée)`);
+    ecrire("r2", "echec", lignes.join("\n"));
+    return null;
+  }
+}
+
+async function test3(cfg, salle, res) {
+  if (!res) { ecrire("r3", "echec", "✗ Non testé : l'archive n'a pas pu être ouverte"); return; }
+  ecrire("r3", "attente", "Décodage…");
+  const z = res.couche.maxzoom, [t] = tuilesDansCercle(salle, 1, z);
+  try {
+    const r = await res.ouv.archive.getZxy(z, t.x, t.y);
+    if (!r || !r.data) { ecrire("r3", "echec", `✗ Tuile ${z}/${t.x}/${t.y} absente de l'archive`); return; }
+    const L = decoderTuile(r.data, cfg.overture.couche);
+    if (!L) { ecrire("r3", "echec", "✗ Couche absente de la tuile"); return; }
+    const n = { total: L.length, height: 0, etages: 0, osm: 0, ia: 0, autre: 0, sansHauteur: 0 }, sources = {};
+    for (let i = 0; i < L.length; i++) {
+      const p = L.feature(i).properties, info = hauteurBatiment(p, cfg.overture);
+      if (p.height != null) { n.height++; const s = provenanceHauteur(p); sources[s] = (sources[s] || 0) + 1; }
+      else n.sansHauteur++;
+      if (p.num_floors != null) n.etages++;
+      if (info.mesuree) n.osm++; else if (info.motif === "ia") n.ia++;
+    }
+    ecrire("r3", "ok",
+      `✓ Tuile ${z}/${t.x}/${t.y} : ${fmtNombre(r.data.byteLength)} octets, ${fmtNombre(n.total)} bâtiments (étendue ${L.extent})\n` +
+      `Avec « height » : ${fmtNombre(n.height)} (${pct(n.height, n.total)}) · sans : ${fmtNombre(n.sansHauteur)}\n` +
+      `Provenance de « height » (champ sources) : ${Object.entries(sources).map(([k, v]) => `${k} ${fmtNombre(v)}`).join(" · ") || "—"}\n` +
+      `→ hauteur mesurée (OSM) : ${fmtNombre(n.osm)} (${pct(n.osm, n.total)}) · estimée par IA : ${fmtNombre(n.ia)}\n` +
+      `Avec « num_floors » : ${fmtNombre(n.etages)} (${pct(n.etages, n.total)})`);
+  } catch (e) { ecrire("r3", "echec", `✗ Échec du décodage : ${e.message}`); }
+}
+
+$("lancer").onclick = async () => {
+  $("lancer").disabled = true;
+  try {
+    const cfg = await (await fetch("config.json")).json(), salle = cfg.lieux.salle;
+    await test1(cfg, salle).catch(e => ecrire("r1", "echec", "✗ " + e.message));
+    await test3(cfg, salle, await test2(cfg));
+  } catch (e) { ecrire("r1", "echec", "✗ config.json illisible : " + e.message); }
+  $("lancer").disabled = false;
+};
+if (new URLSearchParams(location.search).has("auto")) $("lancer").click();
+</script>
+</body>
+</html>

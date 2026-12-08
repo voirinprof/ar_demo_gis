@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>04 · Panorama calculé</title>
+<link rel="stylesheet" href="../../commun/css/interface-ra.css">
+<style>
+  body { background: #dde8f0; touch-action: none; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; cursor: grab; }
+  #etiquettes { position: fixed; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+  .etiquette { position: absolute; left: 0; top: 0; text-align: center; white-space: nowrap; color: #fff;
+               font-size: 13px; text-shadow: 0 1px 2px #000; will-change: transform; }
+  .etiquette .bulle { display: inline-block; padding: 4px 9px; border-radius: 12px; font-weight: 700; font-size: 14px;
+                      background: rgba(110,70,30,.88); }
+  .etiquette .bulle small { font-weight: 400; font-size: 12px; }
+  .etiquette .tige { width: 2px; height: 16px; margin: 0 auto; background: rgba(255,255,255,.9); }
+  .etiquette.masque .bulle { background: rgba(70,70,70,.72); border: 1px dashed rgba(255,255,255,.8); }
+  .etiquette.masque .tige { background: rgba(255,255,255,.5); }
+  .etiquette.hors .bulle { background: rgba(70,70,110,.72); }
+  #boussole { position: fixed; top: 54px; right: 10px; z-index: 10; text-align: center; color: #fff;
+              text-shadow: 0 1px 2px #000; pointer-events: none; }
+  #rose { width: 92px; height: 92px; display: block; }
+  #azimut { font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
+  #progression { font-variant-numeric: tabular-nums; }
+  .legende { font-size: 12px; text-align: center; margin: 2px 0 4px; }
+  .legende .detail { opacity: .85; }
+  .pastille { display: inline-block; width: 11px; height: 11px; border-radius: 2px; vertical-align: -1px;
+              border: 1px solid rgba(255,255,255,.8); }
+  .pastille.mesuree { background: #2b7bd6; }
+  .pastille.estimee { background: #e09a4a; }
+  .attribution { font-size: 10px; text-align: center; opacity: .85; }
+  #depart { position: fixed; inset: 0; z-index: 30; background: rgba(20,20,20,.9); color: #fff; display: flex;
+            flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; }
+  #depart h1 { font-size: 22px; margin: 0 0 8px; }
+  #depart p { max-width: 460px; font-size: 15px; line-height: 1.45; opacity: .9; }
+  #depart button { font-size: 17px; padding: 12px 22px; border-radius: 24px; border: 0; margin: 6px; cursor: pointer; }
+  #depart .principal { background: #e0a96d; color: #222; font-weight: 700; }
+  #depart .secondaire { background: #444; color: #fff; }
+  #depart a { color: #ccc; font-size: 13px; margin-top: 12px; }
+  @media (max-width: 560px) { /* téléphone en portrait : interface plus compacte */
+    .ui-haut { padding-right: 92px; }
+    .statut { font-size: 15px; }
+    .infos { font-size: 12px; }
+    #rose { width: 72px; height: 72px; }
+    #azimut { font-size: 13px; }
+    .groupe { margin: 4px 0; gap: 5px; }
+    .groupe > span { display: none; }
+    .groupe > span.garder { display: inline; min-width: 0; font-size: 12px; }
+    .ui button { font-size: 13px; padding: 6px 9px; }
+    .legende { font-size: 11px; }
+  }
+  .aide .boutons button + button { margin-left: 6px; }
+  .aide .secondaire { background: #888; }
+</style>
+<!-- Bibliothèques locales (voir lib/) : three.js, pbf et vector-tile en modules ES, pmtiles en script classique -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "../../lib/three/0.187.0/three.module.js",
+    "pbf": "../../lib/pbf/5.2.1/index.js",
+    "@mapbox/point-geometry": "../../lib/point-geometry/1.1.0/index.js",
+    "@mapbox/vector-tile": "../../lib/vector-tile/3.0.0/index.js"
+  }
+}
+</script>
+<script src="../../lib/pmtiles/4.5.0/pmtiles.js"></script>
+</head>
+<body>
+
+<canvas id="scene"></canvas>
+<div id="etiquettes"></div>
+<div id="boussole"><canvas id="rose" width="184" height="184"></canvas><div id="azimut">—</div></div>
+
+<div class="ui ui-haut">
+  <a class="retour" href="../../">← Toutes les démos</a>
+  <div class="statut" id="statut">⏳ Chargement du programme…</div>
+  <div class="infos" id="infos">—</div>
+  <div class="infos" id="progression"></div>
+  <button class="bouton-aide" onclick="document.getElementById('aide').classList.toggle('visible')">?</button>
+</div>
+
+<div class="ui ui-bas">
+  <div class="legende" id="legende"></div>
+  <div class="groupe"><span>Point de vue</span>
+    <button data-lieu="salle">Salle</button>
+    <button data-lieu="orford">Mont Orford</button>
+    <button data-lieu="moi">📍 Ma position</button>
+  </div>
+  <div class="groupe"><span class="garder">Yeux à</span>
+    <button data-yeux="1.7" class="actif">1,7 m</button>
+    <button data-yeux="10">10 m</button>
+    <button data-yeux="50">50 m</button>
+  </div>
+  <div class="groupe"><span>Affichage</span>
+    <button id="bouton-courbure" class="actif">🌍 Courbure : oui</button>
+    <button id="bouton-capteurs">📱 Gyroscope : non</button>
+  </div>
+  <div class="attribution">Relief : Terrarium (AWS Open Data) · Bâtiments : © OpenStreetMap contributors, Overture Maps Foundation</div>
+</div>
+
+<div class="aide" id="aide">
+  <h3>À observer</h3>
+  <ol>
+    <li>Depuis la salle, le <b>mont Orford</b> est-il visible ? Qu'est-ce qui le masque ?</li>
+    <li>Désactivez la <b>courbure de la Terre</b> : qu'est-ce qui change à l'horizon ? À partir de quelle distance est-ce important ?</li>
+    <li>Combien de bâtiments ont une <b>hauteur mesurée</b> ? Comment les autres ont-ils été estimés ?</li>
+    <li>Comparez avec la vue réelle par la fenêtre : qu'est-ce que le modèle <b>ignore</b> ?</li>
+    <li>Montez la hauteur des yeux à <b>50 m</b> : que découvrez-vous ?</li>
+  </ol>
+  <h3>Ce que la donnée sait… et ce qu'elle ignore</h3>
+  <p>Le relief vient d'un MNT (modèle numérique de terrain, pixels de 10 à 100 m) : il ne contient ni arbres ni
+     textures. Les bâtiments sont des empreintes extrudées : <span class="pastille mesuree"></span> hauteur saisie
+     dans OpenStreetMap, <span class="pastille estimee"></span> hauteur estimée (par l'IA de Microsoft à partir
+     d'images, par le nombre d'étages × 3 m, ou 8 m par défaut).</p>
+  <p style="font-size:13px;color:#555">Calculs : chaque point du relief est placé selon sa distance et son azimut
+     depuis vos yeux (formules de la démo 03). Courbure avec réfraction : abaissement = d² × (1 − k) / (2R), k = 0,13.
+     Visible ou masqué : on suit la ligne de visée vers chaque lieu et on vérifie qu'aucun point du relief ne la coupe
+     (les bâtiments et les arbres ne sont pas pris en compte).</p>
+  <button onclick="document.getElementById('aide').classList.remove('visible')">Fermer</button>
+</div>
+
+<div class="aide" id="confidentialite">
+  <h3>📍 Depuis ma position</h3>
+  <p>Votre position sert uniquement à <b>télécharger les données de votre secteur</b> (relief et bâtiments) auprès
+     de services ouverts (AWS Open Data, Overture Maps). Elle n'est <b>enregistrée nulle part</b> par la démo et
+     n'est envoyée à aucun autre serveur.</p>
+  <div class="boutons">
+    <button id="accepter-position">Utiliser ma position</button>
+    <button class="secondaire" onclick="document.getElementById('confidentialite').classList.remove('visible')">Annuler</button>
+  </div>
+</div>
+
+<div id="depart">
+  <h1>🏔️ Panorama calculé</h1>
+  <p>Vous êtes placé à <b>hauteur d'yeux</b> et vous regardez autour de vous. Tout ce que vous voyez est
+     <b>calculé à partir de données</b> : le relief jusqu'à 90 km et les bâtiments à moins de 1,5 km.</p>
+  <button class="principal" id="bouton-demarrer">▶ Démarrer (téléphone : gyroscope et boussole)</button>
+  <button class="secondaire" id="bouton-glisser">🖱 Sans capteurs : glisser pour regarder</button>
+  <p style="font-size:13px">Sur téléphone, le navigateur peut demander l'accès à l'orientation.
+     Tenez le téléphone droit et tournez sur vous-même.</p>
+  <a href="../../">← Toutes les démos</a>
+</div>
+
+<script>
+  // Boutons de départ branchés tout de suite (avant le chargement du module) : sur iOS, la permission
+  // d'orientation doit être demandée pendant le toucher lui-même.
+  window.__choix = null; window.__permission = null;
+  document.getElementById("bouton-demarrer").onclick = function () {
+    window.__choix = "capteurs";
+    if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission)
+      window.__permission = DeviceOrientationEvent.requestPermission().catch(function () { return "denied"; });
+    document.getElementById("depart").remove();
+    if (window.__surChoix) window.__surChoix();
+  };
+  document.getElementById("bouton-glisser").onclick = function () {
+    window.__choix = "glisser"; document.getElementById("depart").remove();
+  };
+  // Filet de sécurité : si le module ne démarre pas (navigateur trop ancien), on l'explique au lieu d'une page vide.
+  setTimeout(function () {
+    if (window.__panoramaDemarre) return;
+    document.getElementById("statut").textContent =
+      "⚠️ Ce navigateur ne peut pas lancer la démo (modules JavaScript). Essayez Chrome, Firefox ou Safari à jour.";
+    var d = document.getElementById("depart"); if (d) d.remove();
+  }, 8000);
+</script>
+
+<script type="module">
+import * as THREE from "three";
+import { distance, azimut, deplacer, ecart, fmtDist, fmtNombre, pointCardinal, abaissement, rad, deg, R_TERRE,
+         MNT, tuilesDansCercle, lonLatDePixel, ouvrirOverture, decrireCouche, decoderTuile, hauteurBatiment } from "./donnees.js";
+window.__panoramaDemarre = true;
+
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const ecrireStatut = t => { $("statut").textContent = t; };
+addEventListener("error", e => ecrireStatut("⚠️ Erreur du programme : " + e.message));
+addEventListener("unhandledrejection", e => ecrireStatut("⚠️ Erreur du programme : " + (e.reason && e.reason.message || e.reason)));
+
+// ---------------- Configuration ----------------
+let cfg;
+try { cfg = await (await fetch("config.json")).json(); }
+catch (e) { ecrireStatut("⚠️ config.json illisible : " + e.message); throw e; }
+const RP = cfg.relief.proche, RL = cfg.relief.lointain, K = cfg.courbure.k, RT = cfg.courbure.rayon_terre_m;
+
+const etat = {
+  lieu: null, sol: NaN, yeux: 1.7, courbure: params.get("courbure") !== "0",
+  az: params.has("az") ? +params.get("az") : 250, tangage: params.has("tangage") ? +params.get("tangage") : 0,
+  fovH: innerWidth < innerHeight ? 60 : 80, capteurs: false, nord: "",
+  etapes: {}, progres: {}, stats: null,
+};
+const chute = d => etat.courbure ? abaissement(d, K, RT) : 0;
+
+// ---------------- Scène three.js ----------------
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas: $("scene"), antialias: true, logarithmicDepthBuffer: true }); }
+catch (e) { ecrireStatut("⚠️ WebGL indisponible : la 3D ne peut pas s'afficher sur cet appareil."); throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+
+const scene = new THREE.Scene();
+const HORIZON = new THREE.Color("#dbe6ee"), ZENITH = new THREE.Color("#4f8cc9");
+scene.background = HORIZON;
+scene.fog = new THREE.FogExp2(HORIZON, 1.0e-5); // brume légère : ~6 % à 25 km, ~50 % à 80 km
+const camera = new THREE.PerspectiveCamera(60, 1, 1, 400000);
+camera.rotation.order = "YXZ";
+
+// Ciel en dégradé : une sphère qui suit la caméra, dessinée en premier
+const ciel = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+  uniforms: { horizon: { value: HORIZON }, zenith: { value: ZENITH } },
+  vertexShader: `varying vec3 vDir;
+    void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform vec3 horizon; uniform vec3 zenith; varying vec3 vDir;
+    void main() { gl_FragColor = vec4(mix(horizon, zenith, pow(max(vDir.y, 0.0), 0.55)), 1.0);
+                  #include <colorspace_fragment>
+    }`,
+}));
+ciel.renderOrder = -1; ciel.frustumCulled = false;
+scene.add(ciel);
+
+// Ombrage simple : soleil au nord-ouest à 45° (convention des ombrages cartographiques) + lumière de ciel
+scene.add(new THREE.HemisphereLight(0xe8f0ff, 0x6b5a48, 1.4));
+const soleil = new THREE.DirectionalLight(0xffffff, 2.2);
+soleil.position.set(-1, 1.4, -1); // x = est, y = haut, z = sud (le nord est vers −z)
+scene.add(soleil);
+
+const matTerrain = new THREE.MeshLambertMaterial({ vertexColors: true });
+const matBatiments = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+let maillages = []; // terrain proche, terrain lointain, bâtiments
+
+// ---------------- Teinte hypsométrique ----------------
+const RAMPE = [[0, "#5f8f52"], [250, "#86a95e"], [400, "#b2b26c"], [600, "#b39065"], [850, "#977b67"],
+               [1100, "#cbc1b4"], [1500, "#f3f0ea"]].map(([h, c]) => [h, new THREE.Color(c)]);
+function teinte(h, c) {
+  if (h <= RAMPE[0][0]) return c.copy(RAMPE[0][1]);
+  for (let i = 1; i < RAMPE.length; i++)
+    if (h <= RAMPE[i][0]) return c.lerpColors(RAMPE[i - 1][1], RAMPE[i][1], (h - RAMPE[i - 1][0]) / (RAMPE[i][0] - RAMPE[i - 1][0]));
+  return c.copy(RAMPE[RAMPE.length - 1][1]);
+}
+
+// ---------------- Relief ----------------
+const mnt = new MNT(cfg.relief.url);
+// Altitude au meilleur niveau de détail disponible (proche si possible, sinon lointain)
+function altitude(p, d = 0) {
+  if (d <= RP.rayon_m) { const h = mnt.altitude(p.lat, p.lon, RP.zoom); if (Number.isFinite(h)) return h; }
+  return mnt.altitude(p.lat, p.lon, RL.zoom);
+}
+function rayons(r0, r1, pasRel, pasMin) {
+  const l = [r0]; let r = r0;
+  while (r < r1 - 1e-6) { r = Math.min(r1, r + Math.max(pasMin, r * pasRel)); l.push(r); }
+  return l;
+}
+// Maillage polaire centré sur l'observateur : un anneau par rayon, un sommet par azimut.
+// La position horizontale (est, nord) = distance × (sin az, cos az) : une projection azimutale équidistante,
+// donc distances et azimuts sont exacts depuis l'observateur, comme pour les étiquettes.
+function anneauRelief(lieu, listeR, nAz, abaisserBord = 0) {
+  const nR = listeR.length, n = nR * nAz;
+  const pos = new Float32Array(3 * n), col = new Float32Array(3 * n), hBase = new Float32Array(n), dist = new Float32Array(n);
+  const c = new THREE.Color(); let manquants = 0;
+  for (let i = 0; i < nR; i++) {
+    const r = listeR[i];
+    for (let j = 0; j < nAz; j++) {
+      const az = j * 360 / nAz, k = i * nAz + j;
+      let h = altitude(r === 0 ? lieu : deplacer(lieu, az, r), r);
+      if (!Number.isFinite(h)) { h = Number.isFinite(etat.sol) ? etat.sol : 0; manquants++; }
+      teinte(h, c); col[3 * k] = c.r; col[3 * k + 1] = c.g; col[3 * k + 2] = c.b;
+      hBase[k] = h - (i === 0 ? abaisserBord : 0); dist[k] = r;
+      pos[3 * k] = r * Math.sin(rad(az)); pos[3 * k + 2] = -r * Math.cos(rad(az));
+    }
+  }
+  const idx = new Uint32Array((nR - 1) * nAz * 6); let m = 0;
+  for (let i = 0; i < nR - 1; i++) for (let j = 0; j < nAz; j++) {
+    const a = i * nAz + j, b = i * nAz + (j + 1) % nAz, c2 = a + nAz, d = b + nAz;
+    idx[m++] = a; idx[m++] = b; idx[m++] = c2; idx[m++] = b; idx[m++] = d; idx[m++] = c2;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  const maillage = new THREE.Mesh(g, matTerrain);
+  maillage.userData = { hBase, dist, manquants, total: n };
+  appliquerHauteurs(maillage);
+  return maillage;
+}
+// y = altitude − abaissement dû à la courbure (si activée), relatif au plan tangent passant par l'observateur
+function appliquerHauteurs(maillage) {
+  const { hBase, dist } = maillage.userData, p = maillage.geometry.attributes.position;
+  for (let k = 0; k < hBase.length; k++) p.array[3 * k + 1] = hBase[k] - chute(dist[k]);
+  p.needsUpdate = true;
+  maillage.geometry.computeVertexNormals();
+  maillage.geometry.computeBoundingSphere();
+}
+
+// ---------------- Bâtiments (Overture Maps, PMTiles) ----------------
+const COULEURS = { mesuree: [new THREE.Color("#2b7bd6"), new THREE.Color("#86b8ef")],
+                   estimee: [new THREE.Color("#e09a4a"), new THREE.Color("#f3c891")] }; // [murs, toit]
+
+function decouper(anneau, E) { // Sutherland–Hodgman sur le carré de la tuile [0, E]²
+  let pts = anneau;
+  for (const [axe, lim, sup] of [["x", 0, true], ["x", E, false], ["y", 0, true], ["y", E, false]]) {
+    const dedans = p => sup ? p[axe] >= lim : p[axe] <= lim, sortie = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length], ia = dedans(a), ib = dedans(b);
+      if (ia) sortie.push(a);
+      if (ia !== ib) { const t = (lim - a[axe]) / (b[axe] - a[axe]); sortie.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }); }
+    }
+    pts = sortie;
+    if (pts.length < 3) return [];
+  }
+  return pts;
+}
+const contientOrigine = a => { // l'observateur (0, 0) est-il dans cet anneau ? (lancer de rayon)
+  let dedans = false;
+  for (let i = 0, j = a.length - 1; i < a.length; j = i++)
+    if ((a[i].n > 0) !== (a[j].n > 0) && 0 < a[j].e + (a[i].e - a[j].e) * (0 - a[j].n) / (a[i].n - a[j].n)) dedans = !dedans;
+  return dedans;
+};
+const aire = a => { let s = 0; for (let i = 0; i < a.length; i++) { const p = a[i], q = a[(i + 1) % a.length]; s += p.x * q.y - q.x * p.y; } return s / 2; };
+
+async function chargerBatiments(lieu, jeton) {
+  const o = cfg.overture;
+  etat.progres.batiments = "ouverture de l'archive…"; majProgression();
+  const ouv = await ouvrirOverture(o);
+  const couche = decrireCouche(ouv.meta, ouv.entete, o.couche);
+  if (!couche) throw new Error(`couche « ${o.couche} » absente de l'archive ${ouv.edition}`);
+  const z = couche.maxzoom, tuiles = tuilesDansCercle(lieu, o.rayon_m, z);
+  const cosφ = Math.cos(rad(lieu.lat)), mParDeg = R_TERRE * Math.PI / 180;
+  const local = ll => ({ e: (ll.lon - lieu.lon) * cosφ * mParDeg, n: (ll.lat - lieu.lat) * mParDeg }); // plan local (< 1,5 km)
+  const candidats = [], ignores = new Set(); let faites = 0;
+  await Promise.all(tuiles.map(async t => {
+    const r = await ouv.archive.getZxy(t.z, t.x, t.y);
+    etat.progres.batiments = `tuiles ${++faites}/${tuiles.length}`; majProgression();
+    if (jeton !== jetonLieu || !r || !r.data) return;
+    const L = decoderTuile(r.data, o.couche);
+    if (!L) return;
+    const E = L.extent, versLL = p => lonLatDePixel((t.x + p.x / E) * 256, (t.y + p.y / E) * 256, z);
+    for (let i = 0; i < L.length; i++) {
+      const f = L.feature(i), props = f.properties;
+      if (f.type !== 3 || props.is_underground) continue;
+      // Anneaux : le premier est extérieur ; un anneau de même sens en commence un autre, de sens opposé = trou
+      const polys = []; let signe = 0;
+      for (const brut of f.loadGeometry()) {
+        const a = brut.slice(0, brut.length > 1 && brut[0].equals(brut[brut.length - 1]) ? -1 : undefined);
+        const s = Math.sign(aire(a)); if (!s) continue;
+        if (!polys.length || s === signe) { polys.push([a]); signe = signe || s; } else polys[polys.length - 1].push(a);
+      }
+      for (const anneaux of polys) {
+        const ext = decouper(anneaux[0], E);
+        if (ext.length < 3) continue; // hors de la tuile (la tuile voisine s'en charge)
+        const coupes = [ext, ...anneaux.slice(1).map(a => decouper(a, E)).filter(a => a.length >= 3)];
+        const cx = ext.reduce((s, p) => s + p.x, 0) / ext.length, cy = ext.reduce((s, p) => s + p.y, 0) / ext.length;
+        const centre = versLL({ x: cx, y: cy }), cl = local(centre), d = Math.hypot(cl.e, cl.n);
+        if (d > o.rayon_m) continue;
+        let sol = altitude(centre, d); if (!Number.isFinite(sol)) sol = Number.isFinite(etat.sol) ? etat.sol : 0;
+        const anneauxLoc = coupes.map(a => a.map(p => ({ ...local(versLL(p)), bx: p.x <= 0 ? -1 : p.x >= E ? 1 : 0, by: p.y <= 0 ? -1 : p.y >= E ? 1 : 0 })));
+        // Le bâtiment où se trouve l'observateur (la salle de cours) n'est pas dessiné : on regarde « à travers ».
+        if (contientOrigine(anneauxLoc[0]) && !anneauxLoc.slice(1).some(contientOrigine)) { ignores.add(props.id); continue; }
+        const nPts = anneauxLoc.reduce((s, a) => s + a.length, 0);
+        candidats.push({ id: props.id || `${t.x}/${t.y}/${i}`, d, sol, info: hauteurBatiment(props, o), anneaux: anneauxLoc,
+                         triangles: 2 * nPts + nPts });
+      }
+    }
+  }));
+  if (jeton !== jetonLieu) return;
+
+  // Les plus proches d'abord, jusqu'au budget de triangles (téléphones d'entrée de gamme)
+  candidats.sort((a, b) => a.d - b.d);
+  const pos = [], col = [], hBase = [], dist = [], vus = new Map();
+  let triangles = 0, tronque = false;
+  const sommet = (x, y, z, c, d) => { pos.push(x, 0, z); hBase.push(y); dist.push(d); col.push(c.r, c.g, c.b); };
+  for (const b of candidats) {
+    if (ignores.has(b.id)) continue; // autres morceaux (tuiles voisines) du bâtiment où l'on se trouve
+    if (triangles + b.triangles > o.triangles_max) { tronque = true; break; }
+    triangles += b.triangles;
+    if (!vus.has(b.id)) vus.set(b.id, b.info);
+    const [cMur, cToit] = COULEURS[b.info.mesuree ? "mesuree" : "estimee"];
+    const y0 = b.sol + b.info.base - (b.info.base > 0 ? 0 : 3), y1 = b.sol + b.info.h; // murs enfoncés de 3 m dans les pentes
+    for (const a of b.anneaux) for (let i = 0; i < a.length; i++) {
+      const p = a[i], q = a[(i + 1) % a.length];
+      if ((p.bx && p.bx === q.bx) || (p.by && p.by === q.by)) continue; // arête de découpe de tuile : pas de mur
+      sommet(p.e, y0, -p.n, cMur, b.d); sommet(q.e, y0, -q.n, cMur, b.d); sommet(q.e, y1, -q.n, cMur, b.d);
+      sommet(p.e, y0, -p.n, cMur, b.d); sommet(q.e, y1, -q.n, cMur, b.d); sommet(p.e, y1, -p.n, cMur, b.d);
+    }
+    const v2 = a => a.map(p => new THREE.Vector2(p.e, p.n)), tous = b.anneaux.flat();
+    for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(v2(b.anneaux[0]), b.anneaux.slice(1).map(v2)))
+      for (const p of [tous[i], tous[j], tous[k]]) sommet(p.e, y1, -p.n, cToit, b.d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  const maillage = new THREE.Mesh(g, matBatiments);
+  maillage.userData = { hBase: Float32Array.from(hBase), dist: Float32Array.from(dist) };
+  appliquerHauteurs(maillage);
+  ajouterMaillage(maillage);
+
+  const st = { total: vus.size, mesuree: 0, ia: 0, autre: 0, etages: 0, defaut: 0, edition: ouv.edition,
+               avertissement: ouv.avertissement, tronque, zoom: z, ignores: ignores.size };
+  for (const info of vus.values()) info.mesuree ? st.mesuree++ : st[info.motif]++;
+  etat.stats = st;
+  etat.progres.batiments = fmtNombre(st.total);
+  majLegende();
+}
+
+function majLegende() {
+  const s = etat.stats;
+  if (!s) { $("legende").innerHTML = ""; return; }
+  const estimees = s.total - s.mesuree, detail = [];
+  if (s.ia) detail.push(`IA (Microsoft) ${fmtNombre(s.ia)}`);
+  if (s.autre) detail.push(`autre source ${fmtNombre(s.autre)}`);
+  if (s.etages) detail.push(`étages × ${cfg.overture.hauteur_par_etage_m} m ${fmtNombre(s.etages)}`);
+  if (s.defaut) detail.push(`${cfg.overture.hauteur_defaut_m} m par défaut ${fmtNombre(s.defaut)}`);
+  $("legende").innerHTML =
+    `<span class="pastille mesuree"></span> hauteur mesurée (OSM) : <b>${fmtNombre(s.mesuree)}</b> &nbsp; ` +
+    `<span class="pastille estimee"></span> estimée : <b>${fmtNombre(estimees)}</b>` +
+    (detail.length ? `<br><span class="detail">dont ${detail.join(" · ")}</span>` : "") +
+    `<br><span class="detail">Overture ${s.edition}${s.ignores ? " · bâtiment où vous êtes : non dessiné" : ""}${s.tronque ? " · bâtiments lointains omis (budget de triangles)" : ""}</span>`;
+}
+
+// ---------------- Étiquettes ----------------
+const etiquettes = cfg.etiquettes.map(e => {
+  const el = document.createElement("div");
+  el.className = "etiquette"; el.style.display = "none";
+  el.innerHTML = `<div class="bulle"></div><div class="tige"></div>`;
+  $("etiquettes").append(el);
+  return { ...e, el, bulle: el.firstChild, tige: el.lastChild, pos: new THREE.Vector3() };
+});
+
+// Visible ou masqué ? On avance le long de la ligne de visée (grand cercle) et on compare l'angle de site
+// de chaque point du relief à celui de la cible (abaissements dus à la courbure inclus si activée).
+function visibilite(e) {
+  if (!Number.isFinite(e.h)) return { etat: "hors" };
+  const oeil = etat.sol + etat.yeux, cible = (e.h + e.au_dessus_m - chute(e.d) - oeil) / e.d;
+  const fin = e.d - Math.max(60, e.d * 0.01);
+  for (let s = 30; s < fin; s += Math.max(15, s * 0.01)) {
+    const h = altitude(deplacer(etat.lieu, e.az, s), s);
+    if (Number.isFinite(h) && (h - chute(s) - oeil) / s > cible) return { etat: "masque", s, h };
+  }
+  return { etat: "visible" };
+}
+
+function majEtiquettes() {
+  if (!etat.lieu) return;
+  const relief = maillages.some(m => m.userData.type === "lointain");
+  for (const e of etiquettes) {
+    e.d = distance(etat.lieu, e); e.az = azimut(etat.lieu, e);
+    e.ignoree = e.d < 150; // le lieu où l'on se trouve
+    e.h = e.d <= RL.rayon_m ? altitude(e, e.d) : NaN;
+    e.vis = relief ? visibilite(e) : { etat: "attente" };
+    const y = (Number.isFinite(e.h) ? e.h + e.au_dessus_m : 50) - chute(e.d);
+    e.pos.set(e.d * Math.sin(rad(e.az)), y, -e.d * Math.cos(rad(e.az)));
+    const v = e.vis.etat === "visible" ? "👁 visible"
+            : e.vis.etat === "masque" ? `⛰ masqué (relief à ${fmtDist(e.vis.s)})`
+            : e.vis.etat === "hors" ? "au-delà du relief chargé" : "…";
+    e.bulle.innerHTML = `${e.nom}<br><small>${fmtDist(e.d)} · ${Math.round(e.az)}° · ${v}</small>`;
+    e.el.className = "etiquette " + (e.vis.etat === "masque" ? "masque" : e.vis.etat === "hors" ? "hors" : "");
+    e.largeur = 0;
+  }
+}
+
+const v3 = new THREE.Vector3();
+function placerEtiquettes() {
+  const W = innerWidth, H = innerHeight, places = [];
+  for (const e of [...etiquettes].sort((a, b) => a.d - b.d)) {
+    if (e.ignoree || e.d === undefined) { e.el.style.display = "none"; continue; }
+    v3.copy(e.pos).sub(camera.position).normalize().multiplyScalar(5000).add(camera.position).project(camera);
+    if (v3.z > 1 || Math.abs(v3.x) > 1.2 || Math.abs(v3.y) > 1.2) { e.el.style.display = "none"; continue; }
+    e.el.style.display = "";
+    if (!e.largeur) e.largeur = e.el.offsetWidth;
+    const x = (v3.x + 1) / 2 * W, y = (1 - v3.y) / 2 * H;
+    let dy = 0; // empiler les étiquettes qui se chevauchent
+    while (places.some(p => Math.abs(p.x - x) < (p.w + e.largeur) / 2 + 4 && Math.abs(p.y - (y - dy)) < 40)) dy += 42;
+    places.push({ x, y: y - dy, w: e.largeur });
+    e.tige.style.height = (16 + dy) + "px";
+    const xb = Math.max(e.largeur / 2 + 4, Math.min(W - e.largeur / 2 - 4, x)); // garder la bulle entière à l'écran
+    e.el.style.transform = `translate(${xb}px, ${y}px) translate(-50%, -100%)`;
+    e.tige.style.transform = `translateX(${x - xb}px)`;
+  }
+}
+
+// ---------------- Rose des vents et azimut ----------------
+const rose = $("rose").getContext("2d");
+function dessinerRose() {
+  const c = rose, R = 80, cx = 92, cy = 92;
+  c.clearRect(0, 0, 184, 184);
+  c.fillStyle = "rgba(0,0,0,.45)"; c.beginPath(); c.arc(cx, cy, R + 8, 0, 2 * Math.PI); c.fill();
+  c.strokeStyle = "rgba(255,255,255,.5)"; c.lineWidth = 2;
+  for (let a = 0; a < 360; a += 30) { // graduations, tournées pour que la direction regardée soit en haut
+    const t = rad(a - etat.az - 90), r1 = a % 90 ? R - 6 : R - 12;
+    c.beginPath(); c.moveTo(cx + r1 * Math.cos(t), cy + r1 * Math.sin(t)); c.lineTo(cx + R * Math.cos(t), cy + R * Math.sin(t)); c.stroke();
+  }
+  c.font = "bold 24px system-ui"; c.textAlign = "center"; c.textBaseline = "middle";
+  for (const [l, a] of [["N", 0], ["E", 90], ["S", 180], ["O", 270]]) {
+    const t = rad(a - etat.az - 90);
+    c.fillStyle = l === "N" ? "#ff5a4d" : "#fff"; c.fillText(l, cx + (R - 30) * Math.cos(t), cy + (R - 30) * Math.sin(t));
+  }
+  for (const e of etiquettes) if (!e.ignoree && e.az !== undefined) { // lieux étiquetés sur le pourtour
+    const t = rad(e.az - etat.az - 90);
+    c.fillStyle = e.vis && e.vis.etat === "visible" ? "#e0a96d" : "#999";
+    c.beginPath(); c.arc(cx + R * Math.cos(t), cy + R * Math.sin(t), 5, 0, 2 * Math.PI); c.fill();
+  }
+  c.fillStyle = "#fff"; c.beginPath(); c.moveTo(cx, cy - R + 2); c.lineTo(cx - 9, cy - R + 20); c.lineTo(cx + 9, cy - R + 20); c.fill();
+  $("azimut").textContent = `${Math.round(etat.az) % 360}° ${pointCardinal(etat.az)}`;
+}
+
+// ---------------- Orientation : capteurs (3DoF) ou glisser ----------------
+const q1 = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), q0 = new THREE.Quaternion(),
+      axeZ = new THREE.Vector3(0, 0, 1), euler = new THREE.Euler(), avant = new THREE.Vector3();
+let orient = null, decalage = null, ecouteur = false;
+// Les boussoles des téléphones donnent le nord MAGNÉTIQUE : azimut vrai = azimut magnétique + déclinaison
+// (négative à l'ouest ; −14,2° à Sherbrooke selon le modèle WMM2025, voir config.json).
+const DECLINAISON = cfg.declinaison_magnetique_deg || 0;
+
+function surOrientation(e) {
+  if (e.beta === null || e.beta === undefined) return;
+  const alpha = e.alpha || 0;
+  if (typeof e.webkitCompassHeading === "number" && e.webkitCompassHeading >= 0) {
+    // iOS : alpha est relatif ; on le recale sur le cap magnétique fourni (lissé)
+    const d = ecart(360 - (e.webkitCompassHeading + DECLINAISON), alpha);
+    decalage = decalage === null ? d : decalage + ecart(d, decalage) * 0.05;
+    etat.nord = "nord : boussole (iOS)";
+  } else if (e.absolute || e.type === "deviceorientationabsolute") {
+    decalage = -DECLINAISON; etat.nord = "nord : boussole";
+  } else { decalage = 0; etat.nord = "⚠️ nord non calibré (pas de boussole)"; }
+  orient = { alpha: alpha + decalage, beta: e.beta, gamma: e.gamma || 0 };
+}
+
+async function activerCapteurs() {
+  try { // demande déjà faite par le bouton « Démarrer », sinon faite ici (bouton Gyroscope)
+    const demande = window.__permission || (typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission
+                                            ? DeviceOrientationEvent.requestPermission() : null);
+    window.__permission = null;
+    if (demande && await demande !== "granted") throw new Error("refus");
+  } catch (e) { etat.nord = "⚠️ orientation refusée : glissez pour regarder autour"; majInfos(); return; }
+  if (!ecouteur) {
+    addEventListener("ondeviceorientationabsolute" in window ? "deviceorientationabsolute" : "deviceorientation", surOrientation);
+    ecouteur = true;
+  }
+  etat.capteurs = true; orient = null; majBoutonCapteurs();
+  setTimeout(() => {
+    if (etat.capteurs && !orient) {
+      etat.capteurs = false; majBoutonCapteurs();
+      etat.nord = "aucun capteur d'orientation : glissez pour regarder autour"; majInfos();
+    }
+  }, 2500);
+}
+function majBoutonCapteurs() {
+  $("bouton-capteurs").textContent = `📱 Gyroscope : ${etat.capteurs ? "oui" : "non"}`;
+  $("bouton-capteurs").classList.toggle("actif", etat.capteurs);
+  $("scene").style.cursor = etat.capteurs ? "default" : "grab";
+}
+
+function orienterCamera() {
+  if (etat.capteurs && orient) {
+    const o = rad((screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0);
+    euler.set(rad(orient.beta), rad(orient.alpha), -rad(orient.gamma), "YXZ");
+    camera.quaternion.setFromEuler(euler).multiply(q1).multiply(q0.setFromAxisAngle(axeZ, -o));
+    avant.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    etat.az = (deg(Math.atan2(avant.x, -avant.z)) + 360) % 360;
+    etat.tangage = deg(Math.asin(Math.max(-1, Math.min(1, avant.y))));
+  } else {
+    camera.rotation.set(rad(etat.tangage), -rad(etat.az), 0); // azimut horaire depuis le nord (−z)
+  }
+}
+
+// Glisser (souris ou doigt) : lacet et tangage seulement, pas de déplacement. Pincer ou molette : zoom.
+const pointeurs = new Map();
+$("scene").addEventListener("pointerdown", e => { pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY }); $("scene").setPointerCapture(e.pointerId); });
+$("scene").addEventListener("pointermove", e => {
+  const p = pointeurs.get(e.pointerId); if (!p) return;
+  if (pointeurs.size === 2) {
+    const [a, b] = [...pointeurs.values()], avantD = Math.hypot(a.x - b.x, a.y - b.y);
+    p.x = e.clientX; p.y = e.clientY;
+    const apres = Math.hypot(a.x - b.x, a.y - b.y);
+    if (avantD > 0) zoomer(avantD / apres);
+    return;
+  }
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  if (etat.capteurs) return;
+  etat.az = (etat.az - dx * etat.fovH / innerWidth + 360) % 360;
+  etat.tangage = Math.max(-85, Math.min(85, etat.tangage + dy * camera.fov / innerHeight));
+});
+for (const t of ["pointerup", "pointercancel"]) $("scene").addEventListener(t, e => pointeurs.delete(e.pointerId));
+$("scene").addEventListener("wheel", e => { e.preventDefault(); zoomer(1 + e.deltaY * 0.001); }, { passive: false });
+function zoomer(f) { etat.fovH = Math.max(12, Math.min(100, etat.fovH * f)); redimensionner(); }
+
+function redimensionner() {
+  const W = innerWidth, H = innerHeight;
+  renderer.setSize(W, H, false);
+  camera.aspect = W / H;
+  camera.fov = deg(2 * Math.atan(Math.tan(rad(etat.fovH / 2)) / camera.aspect)); // champ horizontal fixé
+  camera.updateProjectionMatrix();
+  for (const e of etiquettes) e.largeur = 0;
+}
+addEventListener("resize", redimensionner);
+
+// ---------------- Statut, informations, progression ----------------
+function majInfos() {
+  if (!etat.lieu) return;
+  const t = [etat.lieu.nom];
+  if (Number.isFinite(etat.sol)) t.push(`sol ${Math.round(etat.sol)} m · yeux à ${Math.round(etat.sol + etat.yeux)} m`);
+  t.push(`courbure ${etat.courbure ? "oui" : "non"}`);
+  if (etat.nord) t.push(etat.nord);
+  $("infos").textContent = t.join(" · ");
+}
+function majProgression() {
+  const p = etat.progres, t = [];
+  if (p.proche) t.push(`relief proche ${p.proche}`);
+  if (p.lointain) t.push(`relief lointain ${p.lointain}`);
+  if (p.batiments) t.push(`bâtiments : ${p.batiments}`);
+  $("progression").textContent = t.join(" · ");
+}
+function majStatut() {
+  const { proche, lointain, batiments } = etat.etapes, notes = [];
+  if (proche === undefined || lointain === undefined || batiments === undefined) {
+    ecrireStatut("⏳ Calcul du panorama…");
+  } else if (!proche.ok && !lointain.ok) {
+    ecrireStatut("⚠️ Relief indisponible (réseau ou accès refusé)" + (batiments.ok ? " : bâtiments seuls, posés à plat" : ""));
+  } else if (!batiments.ok) {
+    ecrireStatut("⚠️ Relief seul : bâtiments indisponibles");
+  } else {
+    ecrireStatut((proche.ok && lointain.ok) ? "✅ Panorama calculé : relief et bâtiments" : "⚠️ Panorama partiel");
+  }
+  majProgression();
+  for (const k of ["proche", "lointain", "batiments"]) if (etat.etapes[k] && etat.etapes[k].note) notes.push(etat.etapes[k].note);
+  if (notes.length) $("progression").textContent = notes.join(" · ");
+}
+
+// ---------------- Chargement d'un point de vue ----------------
+let jetonLieu = 0;
+function ajouterMaillage(m, type) { if (type) m.userData.type = type; maillages.push(m); scene.add(m); }
+function viderScene() {
+  for (const m of maillages) { scene.remove(m); m.geometry.dispose(); }
+  maillages = []; etat.stats = null; majLegende();
+}
+
+async function chargerLieu(lieu) {
+  const jeton = ++jetonLieu;
+  viderScene();
+  if (mnt.tuiles.size > 150) mnt.vider();
+  etat.lieu = lieu; etat.sol = NaN; etat.etapes = {}; etat.progres = {};
+  document.querySelectorAll("[data-lieu]").forEach(b => b.classList.toggle("actif", b.dataset.lieu === lieu.cle));
+  majInfos(); majStatut(); majEtiquettes();
+
+  const prog = cle => (f, n) => { if (jeton === jetonLieu) { etat.progres[cle] = `${f}/${n}`; majProgression(); } };
+  const pProche = mnt.chargerZone(lieu, RP.rayon_m, RP.zoom, prog("proche"));
+  const pLoin = mnt.chargerZone(lieu, RL.rayon_m, RL.zoom, prog("lointain"));
+
+  // 1. Relief proche (il donne aussi l'altitude des yeux et la base des bâtiments)
+  const rP = await pProche;
+  if (jeton !== jetonLieu) return;
+  etat.sol = altitude(lieu, 0);
+  if (!Number.isFinite(etat.sol)) { await pLoin; etat.sol = altitude(lieu, 0); }
+  if (jeton !== jetonLieu) return;
+  const solConnu = Number.isFinite(etat.sol);
+  if (!solConnu) etat.sol = 0;
+  camera.position.set(0, etat.sol + etat.yeux, 0);
+  ajouterMaillage(anneauRelief(lieu, rayons(0, RP.rayon_m, RP.pas_relatif, RP.pas_min_m), RP.azimuts), "proche");
+  etat.etapes.proche = rP.echecs === 0 ? { ok: true }
+    : { ok: rP.echecs < rP.total, note: `relief proche : ${rP.echecs}/${rP.total} tuiles inaccessibles` };
+  if (!solConnu) etat.etapes.proche = { ok: false, note: "relief inaccessible (réseau ou CORS) : sol supposé à 0 m" };
+  majInfos(); majStatut();
+
+  // 2. Bâtiments, en parallèle avec la fin du relief lointain
+  const pBat = chargerBatiments(lieu, jeton).then(
+    () => { if (jeton === jetonLieu) etat.etapes.batiments = { ok: true, note: etat.stats.avertissement ? `⚠️ ${etat.stats.avertissement}` : "" }; },
+    err => {
+      if (jeton !== jetonLieu) return;
+      console.error(err);
+      etat.progres.batiments = "indisponibles";
+      etat.etapes.batiments = { ok: false, note: `bâtiments indisponibles : ${err.message}` };
+    }).finally(() => { if (jeton === jetonLieu) majStatut(); });
+
+  // 3. Relief lointain (horizon). Son premier anneau, légèrement enfoncé, passe sous le bord du relief proche.
+  const rL = await pLoin;
+  if (jeton !== jetonLieu) return;
+  const listeL = rayons(RP.rayon_m, RL.rayon_m, RL.pas_relatif, RL.pas_min_m);
+  listeL.unshift(RP.rayon_m * 0.97);
+  ajouterMaillage(anneauRelief(lieu, listeL, RL.azimuts, 15), "lointain");
+  etat.etapes.lointain = rL.echecs === 0 ? { ok: true }
+    : { ok: rL.echecs < rL.total, note: `relief lointain : ${rL.echecs}/${rL.total} tuiles inaccessibles` };
+  majEtiquettes(); majStatut();
+  await pBat;
+}
+
+// ---------------- Boutons ----------------
+document.querySelectorAll("[data-lieu]").forEach(b => b.onclick = () => {
+  if (b.dataset.lieu === "moi") { $("confidentialite").classList.add("visible"); return; }
+  chargerLieu({ cle: b.dataset.lieu, ...cfg.lieux[b.dataset.lieu] });
+});
+$("accepter-position").onclick = () => {
+  $("confidentialite").classList.remove("visible");
+  if (!navigator.geolocation) { ecrireStatut("⚠️ Géolocalisation non disponible dans ce navigateur"); return; }
+  ecrireStatut("📡 Recherche de votre position…");
+  navigator.geolocation.getCurrentPosition(
+    p => chargerLieu({ cle: "moi", nom: `Ma position (± ${Math.round(p.coords.accuracy)} m)`, lat: p.coords.latitude, lon: p.coords.longitude }),
+    err => ecrireStatut("⚠️ Position refusée ou indisponible (" + err.message + ")"),
+    { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+};
+document.querySelectorAll("[data-yeux]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-yeux]").forEach(x => x.classList.toggle("actif", x === b));
+  etat.yeux = +b.dataset.yeux;
+  camera.position.y = etat.sol + etat.yeux;
+  majInfos(); majEtiquettes();
+});
+function majCourbure() {
+  $("bouton-courbure").textContent = `🌍 Courbure : ${etat.courbure ? "oui" : "non"}`;
+  $("bouton-courbure").classList.toggle("actif", etat.courbure);
+  for (const m of maillages) appliquerHauteurs(m);
+  majInfos(); majEtiquettes();
+}
+$("bouton-courbure").onclick = () => { etat.courbure = !etat.courbure; majCourbure(); };
+$("bouton-capteurs").onclick = () => {
+  if (etat.capteurs) { etat.capteurs = false; majBoutonCapteurs(); } else activerCapteurs();
+};
+window.__surChoix = () => { if (window.__choix === "capteurs") activerCapteurs(); };
+window.__surChoix(); // « Démarrer » touché avant la fin du chargement du module
+
+// ---------------- Démarrage ----------------
+function lieuInitial() {
+  const lat = parseFloat(params.get("lat")), lon = parseFloat(params.get("lon"));
+  if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) < 85 && Math.abs(lon) <= 180)
+    return { cle: "parametres", nom: params.get("nom") || `Point ${lat.toFixed(4)}, ${lon.toFixed(4)}`, lat, lon };
+  const cle = cfg.lieux[params.get("lieu")] ? params.get("lieu") : "salle";
+  return { cle, ...cfg.lieux[cle] };
+}
+if (["souris", "glisser"].includes(params.get("vue"))) $("depart")?.remove();
+if (params.has("yeux")) document.querySelector(`[data-yeux="${params.get("yeux")}"]`)?.click();
+majCourbure(); majBoutonCapteurs(); redimensionner();
+
+renderer.setAnimationLoop(() => {
+  orienterCamera();
+  ciel.position.copy(camera.position);
+  renderer.render(scene, camera);
+  placerEtiquettes();
+  dessinerRose();
+});
+
+// Accès pour les tests automatisés et la console
+window.panorama = { etat, etiquettes, camera, renderer, chargerLieu, majCourbure,
+                    triangles: () => renderer.info.render.triangles };
+chargerLieu(lieuInitial());
+</script>
+</body>
+</html>

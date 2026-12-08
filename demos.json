@@ -45,16 +45,18 @@
       "page": "index.html"
     },
     {
-      "id": "04-immersion",
-      "titre": "Immersion 360° et splat",
-      "famille": "RV légère",
-      "description": "Parcourir une image 360° et une reconstruction 3D au doigt et au gyroscope.",
+      "id": "04-panorama-calcule",
+      "titre": "Panorama calculé",
+      "famille": "RV légère (3DoF)",
+      "description": "Un panorama 360° calculé à partir des données : relief jusqu'à l'horizon, bâtiments extrudés et lieux visibles ou masqués. On regarde autour de soi au gyroscope ou au doigt.",
       "notions": [
-        "3DoF et 6DoF",
-        "photo 360°",
-        "splat gaussien"
+        "3DoF",
+        "visibilité (viewshed)",
+        "courbure de la Terre",
+        "hauteurs mesurées ou estimées"
       ],
-      "statut": "a-venir"
+      "page": "index.html",
+      "statut": "pret"
     }
   ]
 }

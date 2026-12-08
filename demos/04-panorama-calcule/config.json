@@ -1,0 +1,34 @@
+{
+  "relief": {
+    "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+    "proche":   { "zoom": 13, "rayon_m": 7000,  "azimuts": 384, "pas_relatif": 0.03, "pas_min_m": 20 },
+    "lointain": { "zoom": 10, "rayon_m": 90000, "azimuts": 768, "pas_relatif": 0.03, "pas_min_m": 150 }
+  },
+  "courbure": { "k": 0.13, "rayon_terre_m": 6371000 },
+  "declinaison_magnetique_deg": -14.2,
+  "declinaison_note": "Déclinaison magnétique à Sherbrooke (WMM2025, fin 2026) : -14,2° (sud du Québec : -13,6° à -14,8°). Elle change d'environ 0,1° par an.",
+  "overture": {
+    "edition": "2026-11-18.0",
+    "url": "https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/{edition}/buildings.pmtiles",
+    "liste": "https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/?list-type=2&prefix=tiles/&delimiter=/",
+    "couche": "building",
+    "rayon_m": 1500,
+    "hauteur_par_etage_m": 3,
+    "hauteur_defaut_m": 8,
+    "triangles_max": 75000
+  },
+  "lieux": {
+    "salle":  { "nom": "Salle de cours", "lat": 45.37975900616884, "lon": -71.93141129017097 },
+    "orford": { "nom": "Sommet du mont Orford", "lat": 45.31182, "lon": -72.24163 }
+  },
+  "etiquettes": [
+    { "nom": "Salle de cours",           "lat": 45.37975900616884, "lon": -71.93141129017097, "type": "ville", "au_dessus_m": 15 },
+    { "nom": "Mont Bellevue",            "lat": 45.37501, "lon": -71.91663, "type": "sommet", "au_dessus_m": 2 },
+    { "nom": "Sherbrooke (centre-ville)", "lat": 45.40300, "lon": -71.89200, "type": "ville", "au_dessus_m": 15 },
+    { "nom": "Mont Orford",              "lat": 45.31182, "lon": -72.24163, "type": "sommet", "au_dessus_m": 2 },
+    { "nom": "Magog",                    "lat": 45.26670, "lon": -72.15000, "type": "ville", "au_dessus_m": 15 },
+    { "nom": "Mont Mégantic",            "lat": 45.45572, "lon": -71.15193, "type": "sommet", "au_dessus_m": 2 },
+    { "nom": "Montréal (centre-ville)",  "lat": 45.50170, "lon": -73.56730, "type": "ville", "au_dessus_m": 15 },
+    { "nom": "Québec (Château Frontenac)", "lat": 46.81180, "lon": -71.20520, "type": "ville", "au_dessus_m": 15 }
+  ]
+}
