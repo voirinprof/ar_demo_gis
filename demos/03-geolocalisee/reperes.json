@@ -1,0 +1,19 @@
+{
+  "salle": {
+    "nom": "Salle de cours",
+    "lat": 45.37975900616884,
+    "lon": -71.93141129017097
+  },
+  "proches": {
+    "distance_m": 50,
+    "note": "Repères générés autour de la position du téléphone : N, E, S, O à cette distance."
+  },
+  "lointains": [
+    { "nom": "Mont Orford",          "lat": 45.3120, "lon": -72.2400 },
+    { "nom": "Mont Mégantic",        "lat": 45.4559, "lon": -71.1527 },
+    { "nom": "Magog",                "lat": 45.2667, "lon": -72.1500 },
+    { "nom": "Montréal (centre-ville)", "lat": 45.5017, "lon": -73.5673 },
+    { "nom": "Québec (Château Frontenac)", "lat": 46.8118, "lon": -71.2052 },
+    { "nom": "Pôle Nord",            "lat": 90.0,    "lon": 0.0 }
+  ]
+}

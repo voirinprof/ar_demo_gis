@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>00 · Modèle de démo</title>
+<!-- Bibliothèques partagées (chemins relatifs depuis demos/NN-nom/) -->
+<script src="../../lib/aframe/1.3.0/aframe.min.js"></script>
+<script src="../../lib/arjs/3.4.8/aframe-ar.js"></script>
+<link rel="stylesheet" href="../../commun/css/interface-ra.css">
+</head>
+<body>
+
+<!-- Scène RA avec le marqueur Hiro (remplacez le contenu de <a-marker> par votre objet) -->
+<a-scene embedded vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false"
+         arjs="sourceType: webcam; debugUIEnabled: false; cameraParametersUrl: ../../lib/arjs/3.4.8/data/camera_para.dat;">
+  <a-marker id="marqueur" type="pattern" url="../../lib/arjs/3.4.8/data/patt.hiro" emitevents="true">
+    <a-box position="0 0.5 0" color="#e0a96d"></a-box>
+  </a-marker>
+  <a-entity camera></a-entity>
+</a-scene>
+
+<!-- Interface commune -->
+<div class="ui ui-haut">
+  <a class="retour" href="../../">← Toutes les démos</a>
+  <div class="statut" id="statut">🔍 Visez le marqueur</div>
+  <div class="infos">Modèle de démo : un cube posé sur le marqueur Hiro</div>
+  <button class="bouton-aide" onclick="document.getElementById('aide').classList.toggle('visible')">?</button>
+</div>
+<div class="aide" id="aide">
+  <h3>À observer</h3>
+  <ol><li>Question d'observation 1</li><li>Question d'observation 2</li></ol>
+  <button onclick="document.getElementById('aide').classList.remove('visible')">Fermer</button>
+</div>
+
+<script>
+const m = document.getElementById("marqueur");
+m.addEventListener("markerFound", () => document.getElementById("statut").textContent = "✅ Marqueur détecté");
+m.addEventListener("markerLost", () => document.getElementById("statut").textContent = "🔍 Marqueur perdu");
+</script>
+</body>
+</html>

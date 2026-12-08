@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Démos XR en géomatique</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #f6f3ee; color: #222; }
+  header { padding: 28px 20px 10px; max-width: 1000px; margin: auto; }
+  h1 { margin: 0 0 6px; font-size: 28px; }
+  header p { margin: 0; color: #555; }
+  main { max-width: 1000px; margin: auto; padding: 10px 20px 40px; display: grid;
+         grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+  .carte { background: #fff; border-radius: 14px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.08);
+           display: flex; flex-direction: column; }
+  .carte.a-venir { opacity: .55; }
+  .num { font-size: 12px; color: #888; }
+  .famille { display: inline-block; font-size: 12px; font-weight: 700; background: #e0a96d33; color: #8a4f1c;
+             border-radius: 10px; padding: 2px 8px; margin: 6px 0; }
+  .carte h2 { margin: 2px 0; font-size: 19px; }
+  .carte p { font-size: 14px; line-height: 1.4; margin: 6px 0; flex: 1; }
+  .notions { font-size: 12px; color: #666; margin-bottom: 10px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .actions a, .actions button { font-size: 14px; padding: 8px 12px; border-radius: 18px; border: 0; cursor: pointer;
+             text-decoration: none; background: #333; color: #fff; }
+  .actions .secondaire { background: #eee; color: #222; }
+  #qr-plein { display: none; position: fixed; inset: 0; background: #fff; z-index: 10; flex-direction: column;
+              align-items: center; justify-content: center; text-align: center; padding: 20px; }
+  #qr-plein.visible { display: flex; }
+  #qr-plein svg { width: min(70vh, 85vw); height: min(70vh, 85vw); }
+  #qr-plein h2 { margin: 0 0 12px; font-size: 26px; }
+  #qr-plein .url { font-size: 15px; color: #555; margin-top: 10px; word-break: break-all; }
+  footer { text-align: center; font-size: 12px; color: #777; padding: 0 20px 30px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="titre">Démos XR en géomatique</h1>
+  <p id="sous-titre"></p>
+</header>
+<main id="liste"></main>
+<div id="qr-plein" onclick="this.classList.remove('visible')">
+  <h2 id="qr-titre"></h2><div id="qr-code"></div><div class="url" id="qr-url"></div>
+  <p>Touchez l'écran pour fermer</p>
+</div>
+<footer>Bibliothèques open source : A-Frame, AR.js, qrcode-generator · Voir le README du dépôt</footer>
+
+<script src="lib/qrcode-generator/2.0.4/qrcode.js"></script>
+<script>
+function afficherQR(titre, url) {
+  const qr = qrcode(0, "M"); qr.addData(url); qr.make();
+  document.getElementById("qr-code").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+  document.getElementById("qr-titre").textContent = titre;
+  document.getElementById("qr-url").textContent = url;
+  document.getElementById("qr-plein").classList.add("visible");
+}
+
+fetch("demos.json").then(r => r.json()).then(cat => {
+  document.getElementById("titre").textContent = cat.titre;
+  document.getElementById("sous-titre").textContent = cat.sous_titre;
+  const liste = document.getElementById("liste");
+  for (const d of cat.demos) {
+    const pret = d.statut === "pret";
+    const base = new URL(`demos/${d.id}/`, location.href).href;
+    const el = document.createElement("article");
+    el.className = "carte" + (pret ? "" : " a-venir");
+    el.innerHTML = `
+      <div class="num">${d.id.slice(0, 2)}</div>
+      <h2>${d.titre}</h2>
+      <div><span class="famille">${d.famille}</span></div>
+      <p>${d.description}</p>
+      <div class="notions">Notions : ${(d.notions || []).join(" · ")}</div>
+      <div class="actions"></div>`;
+    const actions = el.querySelector(".actions");
+    if (pret) {
+      const a = document.createElement("a"); a.href = base + (d.page || ""); a.textContent = "📱 Ouvrir"; actions.append(a);
+      if (d.feuille) {
+        const f = document.createElement("a"); f.href = base + d.feuille; f.textContent = "🖨️ Feuille";
+        f.className = "secondaire"; actions.append(f);
+      }
+      const q = document.createElement("button"); q.textContent = "QR plein écran"; q.className = "secondaire";
+      q.onclick = () => afficherQR(d.titre, base + (d.page || "")); actions.append(q);
+    } else {
+      actions.innerHTML = "<em style='font-size:13px;color:#888'>À venir</em>";
+    }
+    liste.append(el);
+  }
+}).catch(() => {
+  document.getElementById("liste").innerHTML =
+    "<p>Impossible de lire <code>demos.json</code>. Ouvrez cette page depuis un serveur web (GitHub Pages ou serveur local), pas en double-cliquant sur le fichier.</p>";
+});
+</script>
+</body>
+</html>

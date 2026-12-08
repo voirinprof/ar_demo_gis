@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carte augmentée — feuille à imprimer</title>
+<style>
+  @page { size: letter; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #ddd; font-family: system-ui, sans-serif; color: #222; }
+  .feuille { width: 215.9mm; height: 279.4mm; margin: 10mm auto; background: #fff; position: relative;
+             padding: 12mm 0 0 0; box-shadow: 0 2px 12px rgba(0,0,0,.25); }
+  h1 { font-size: 7mm; margin: 0 0 1mm 0; text-align: center; }
+  .sous-titre { text-align: center; font-size: 3.4mm; color: #555; margin-bottom: 4mm; }
+  /* Les dimensions ci-dessous doivent rester identiques à celles de index.html (CARTE_MM, MARQUEUR_MM, ECART_MM) */
+  .carte { width: 150mm; height: 150mm; margin: 0 auto; position: relative; border: 0.4mm solid #333; }
+  .carte canvas { width: 100%; height: 100%; display: block; }
+  .nord { position: absolute; top: 3mm; right: 3mm; width: 9mm; text-align: center; font-weight: 700;
+          font-size: 4mm; background: rgba(255,255,255,.8); border-radius: 1mm; padding: 1mm 0; }
+  .nord svg { width: 5mm; height: 7mm; display: block; margin: 0 auto; }
+  .echelle { position: absolute; bottom: 3mm; left: 3mm; background: rgba(255,255,255,.85); padding: 1.5mm 2mm;
+             font-size: 2.8mm; border-radius: 1mm; }
+  .echelle .barre { height: 1.6mm; border: 0.3mm solid #222; background: linear-gradient(90deg,#222 50%,#fff 50%); margin-bottom: 0.8mm; }
+  .bas { width: 150mm; height: 75mm; margin: 0 auto; position: relative; }
+  .centre-marqueur { position: absolute; left: 52.5mm; top: 12mm; width: 45mm; } /* centré exactement sous la carte */
+  .marqueur-zone { width: 45mm; height: 45mm; position: relative; }
+  .marqueur-zone img { width: 45mm; height: 45mm; display: block; image-rendering: pixelated; }
+  .infos { position: absolute; left: 0; top: 12mm; width: 47mm; font-size: 3mm; line-height: 1.35; }
+  .qr { position: absolute; right: 0; top: 12mm; width: 40mm; text-align: center; font-size: 2.8mm; }
+  .qr div svg, .qr div img { width: 34mm; height: 34mm; }
+  .legende-marqueur { text-align: center; font-size: 2.8mm; color: #555; margin-top: 1.5mm; }
+  .pied { position: absolute; bottom: 8mm; left: 0; right: 0; text-align: center; font-size: 2.6mm; color: #666; }
+  .outils { text-align: center; margin: 4mm; }
+  .outils button { font-size: 15px; padding: 6px 14px; margin: 0 4px; cursor: pointer; }
+  @media print { body { background: #fff; } .feuille { margin: 0; box-shadow: none; } .outils { display: none; } }
+</style>
+</head>
+<body>
+<div class="outils">
+  <button onclick="window.print()">🖨️ Imprimer (taille réelle, sans mise à l'échelle)</button>
+  <button onclick="location.href='index.html'+location.search">📱 Ouvrir la page RA</button>
+  <button onclick="location.href='../../'">← Toutes les démos</button>
+</div>
+
+<div class="feuille">
+  <h1 id="titre">Carte augmentée</h1>
+  <div class="sous-titre" id="sous-titre">Chargement du terrain…</div>
+
+  <div class="carte">
+    <canvas id="carte"></canvas>
+    <div class="nord"><svg viewBox="0 0 10 14"><polygon points="5,0 10,14 5,10 0,14" fill="#222"/></svg>N</div>
+    <div class="echelle"><div class="barre" id="barre"></div><span id="echelle-texte"></span></div>
+  </div>
+
+  <div class="bas">
+    <div class="infos">
+      <b>Mode d'emploi</b><br>
+      1. Scannez le code QR avec votre téléphone.<br>
+      2. Autorisez la caméra.<br>
+      3. Visez le <b>marqueur</b> (carré noir) : le relief apparaît au-dessus de la carte.<br><br>
+      <span id="infos-mnt"></span>
+    </div>
+    <div class="centre-marqueur">
+      <div class="marqueur-zone"><img src="../../commun/img/hiro.png" alt="Marqueur Hiro"></div>
+      <div class="legende-marqueur">Marqueur (point de contrôle)</div>
+    </div>
+    <div class="qr"><div id="qr"></div>Page de réalité augmentée</div>
+  </div>
+
+  <div class="pied" id="pied"></div>
+</div>
+
+<script src="../../lib/qrcode-generator/2.0.4/qrcode.js"></script>
+<script src="../../commun/js/terrain.js"></script>
+<script>
+(async () => {
+  const lieu = parametresURL();
+  try {
+    const m = await chargerMNT(lieu);
+    dessinerCarte(document.getElementById("carte"), m, "relief", 1200);
+    document.getElementById("titre").textContent = m.nom;
+    document.getElementById("sous-titre").textContent =
+      `Hypsométrie, ombrage et courbes de niveau (équidistance ${m.equidistance} m)`;
+    // Échelle : 150 mm de carte = m.coteM mètres
+    const mParMm = m.coteM / 150;
+    const cible = m.coteM / 4;
+    const pas = [100, 200, 250, 500, 1000, 2000, 2500, 5000].reduce((a, b) => Math.abs(b - cible) < Math.abs(a - cible) ? b : a);
+    document.getElementById("barre").style.width = (pas / mParMm) + "mm";
+    document.getElementById("echelle-texte").textContent =
+      `${pas >= 1000 ? pas / 1000 + " km" : pas + " m"}  ·  1:${Math.round(mParMm * 1000).toLocaleString("fr-CA")}`;
+    document.getElementById("infos-mnt").innerHTML =
+      `Altitudes : ${Math.round(m.min)} à ${Math.round(m.max)} m<br>Emprise : ${(m.coteM / 1000).toFixed(1)} × ${(m.coteM / 1000).toFixed(1)} km`;
+    document.getElementById("pied").textContent = m.source + " · Rendu : terrain.js · RA : AR.js + A-Frame (open source)";
+  } catch (e) {
+    document.getElementById("sous-titre").textContent = "⚠️ " + e.message;
+  }
+  // Code QR vers la page RA (même lieu)
+  const url = new URL("index.html", location.href); url.search = location.search;
+  const qr = qrcode(0, "M"); qr.addData(url.href); qr.make();
+  document.getElementById("qr").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+})();
+</script>
+</body>
+</html>

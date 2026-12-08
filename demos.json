@@ -1,0 +1,60 @@
+{
+  "titre": "Démos XR en géomatique",
+  "sous_titre": "Réalité augmentée et réalité virtuelle dans le navigateur, sur téléphone, avec des outils open source",
+  "demos": [
+    {
+      "id": "01-marqueur-carte-augmentee",
+      "titre": "Carte augmentée",
+      "famille": "RA avec marqueur",
+      "description": "Une carte topographique imprimée devient un bloc-diagramme 3D. On fait varier l'exagération verticale et la couche affichée.",
+      "notions": [
+        "marqueur = point de contrôle",
+        "exagération verticale",
+        "courbes de niveau"
+      ],
+      "page": "index.html",
+      "feuille": "carte.html",
+      "statut": "pret"
+    },
+    {
+      "id": "02-sans-marqueur",
+      "titre": "Maquette sur la table",
+      "famille": "RA sans marqueur (SLAM)",
+      "description": "Le téléphone détecte la table et y pose une maquette 3D de 40 cm du même terrain que la démo 01. Exagération, courbes de niveau, et chargement de votre propre modèle glTF.",
+      "notions": [
+        "SLAM",
+        "repère local",
+        "détection de surfaces",
+        "échelle de la maquette"
+      ],
+      "statut": "pret",
+      "page": "index.html"
+    },
+    {
+      "id": "03-geolocalisee",
+      "titre": "Repères autour de la salle",
+      "famille": "RA géolocalisée",
+      "description": "Des étiquettes placées dans la caméra à partir du GPS et de la boussole : repères à 50 m, salle de cours et lieux lointains (mont Orford, Montréal…). Un radar montre la précision GPS.",
+      "notions": [
+        "géoréférencement absolu",
+        "précision GPS",
+        "dérive de la boussole",
+        "azimut et distance"
+      ],
+      "statut": "pret",
+      "page": "index.html"
+    },
+    {
+      "id": "04-immersion",
+      "titre": "Immersion 360° et splat",
+      "famille": "RV légère",
+      "description": "Parcourir une image 360° et une reconstruction 3D au doigt et au gyroscope.",
+      "notions": [
+        "3DoF et 6DoF",
+        "photo 360°",
+        "splat gaussien"
+      ],
+      "statut": "a-venir"
+    }
+  ]
+}

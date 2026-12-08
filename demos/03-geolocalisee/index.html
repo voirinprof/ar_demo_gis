@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>03 · RA géolocalisée</title>
+<link rel="stylesheet" href="../../commun/css/interface-ra.css">
+<style>
+  #camera { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0;
+            background: linear-gradient(#9cc3e6 0%, #cfe3f2 50%, #8a9a6e 50%, #6f7f55 100%); }
+  #etiquettes { position: fixed; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+  .etiquette { position: absolute; transform: translate(-50%, -100%); text-align: center; white-space: nowrap;
+               color: #fff; font-size: 13px; text-shadow: 0 1px 2px #000; transition: opacity .2s; }
+  .etiquette .bulle { display: inline-block; padding: 4px 9px; border-radius: 12px; font-weight: 700; font-size: 14px; }
+  .etiquette .tige { width: 2px; height: 18px; margin: 0 auto; background: rgba(255,255,255,.85); }
+  .etiquette.proche .bulle { background: rgba(31,119,180,.85); }
+  .etiquette.salle .bulle { background: rgba(214,40,40,.9); }
+  .etiquette.lointain .bulle { background: rgba(110,70,30,.85); }
+  .bord { position: absolute; padding: 3px 7px; border-radius: 10px; font-size: 11px; font-weight: 700;
+          background: rgba(0,0,0,.55); color: #fff; }
+  #horizon { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed rgba(255,255,255,.6); }
+  #radar { position: fixed; left: 10px; bottom: 118px; z-index: 10; width: 150px; height: 150px;
+           border-radius: 50%; background: rgba(0,0,0,.45); }
+  #mesures { font-variant-numeric: tabular-nums; }
+  #depart { position: fixed; inset: 0; z-index: 30; background: rgba(20,20,20,.92); color: #fff; display: flex;
+            flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; }
+  #depart h1 { font-size: 22px; margin: 0 0 8px; }
+  #depart p { max-width: 440px; font-size: 15px; line-height: 1.45; opacity: .9; }
+  #depart button { font-size: 17px; padding: 12px 22px; border-radius: 24px; border: 0; margin: 6px; cursor: pointer; }
+  #depart .principal { background: #e0a96d; color: #222; font-weight: 700; }
+  #depart .secondaire { background: #444; color: #fff; }
+  #depart a { color: #ccc; font-size: 13px; margin-top: 12px; }
+  #simulation { display: none; }
+  #simulation input { width: 60vw; max-width: 320px; }
+</style>
+</head>
+<body>
+
+<video id="camera" playsinline muted autoplay></video>
+<div id="etiquettes"><div id="horizon"></div></div>
+<canvas id="radar" width="300" height="300"></canvas>
+
+<div class="ui ui-haut">
+  <a class="retour" href="../../">← Toutes les démos</a>
+  <div class="statut" id="statut">📡 En attente du GPS…</div>
+  <div class="infos" id="mesures">—</div>
+  <button class="bouton-aide" onclick="document.getElementById('aide').classList.toggle('visible')">?</button>
+</div>
+
+<div class="ui ui-bas">
+  <div class="groupe" id="simulation"><span>Cap simulé</span>
+    <input type="range" id="cap-simule" min="0" max="359" value="0"><b id="cap-simule-val">0°</b>
+  </div>
+  <div class="groupe"><span>Repères</span>
+    <button data-groupe="proche" class="actif">À 50 m</button>
+    <button data-groupe="salle" class="actif">Salle</button>
+    <button data-groupe="lointain" class="actif">Lointains</button>
+  </div>
+</div>
+
+<div class="aide" id="aide">
+  <h3>À observer</h3>
+  <ol>
+    <li>Restez immobile 30 secondes. Les repères <b>à 50 m</b> bougent-ils ? Leur distance change-t-elle ? Pourquoi ?</li>
+    <li>En classe, la distance affichée vers la <b>Salle</b> devrait être nulle. Quelle valeur lisez-vous ? Comparez avec la précision GPS annoncée.</li>
+    <li>Approchez le téléphone d'un ordinateur portable. Que font les étiquettes ? Quel capteur est en cause ?</li>
+    <li>Pour le <b>mont Orford</b> (environ 25 km), une erreur GPS de 10 m change-t-elle sa direction ? Et une erreur de boussole de 10° ?</li>
+    <li>Comparez avec votre voisin : vos étiquettes sont-elles au même endroit ?</li>
+  </ol>
+  <p style="font-size:13px;color:#555">Calculs : distance (haversine), azimut vers chaque repère, puis écart avec le cap de la boussole → position horizontale à l'écran.</p>
+  <button onclick="document.getElementById('aide').classList.remove('visible')">Fermer</button>
+</div>
+
+<div id="depart">
+  <h1>📍 RA géolocalisée</h1>
+  <p>Des étiquettes sont placées dans la caméra à partir de <b>votre position GPS</b> et de la <b>boussole</b>.
+     Tenez le téléphone droit, en mode portrait, et tournez sur vous-même.</p>
+  <button class="principal" id="bouton-demarrer">▶ Démarrer</button>
+  <button class="secondaire" id="bouton-simulation">💻 Mode simulation (ordinateur, projecteur)</button>
+  <p style="font-size:13px">Le navigateur va demander l'accès à la caméra, à la position et à l'orientation.</p>
+  <a href="../../">← Toutes les démos</a>
+</div>
+
+<script>
+// ---------------- Paramètres ----------------
+const CHAMP_H = 50;          // champ de vision horizontal approximatif de la caméra en portrait (degrés)
+const RAYON_RADAR_M = 100;   // rayon du radar en mètres
+const R_TERRE = 6371008.8;
+
+let reperes = null, groupesActifs = new Set(["proche", "salle", "lointain"]);
+let position = null, precisionGPS = null, ancre = null;  // ancre : 1re position, pour fixer les repères à 50 m
+let cap = null, precisionCap = null, inclinaison = 0, simulation = false;
+
+// ---------------- Géodésie ----------------
+const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+function distance(a, b) { // haversine (m)
+  const dφ = rad(b.lat - a.lat), dλ = rad(b.lon - a.lon);
+  const h = Math.sin(dφ / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dλ / 2) ** 2;
+  return 2 * R_TERRE * Math.asin(Math.sqrt(h));
+}
+function azimut(a, b) { // azimut initial (degrés depuis le nord, sens horaire)
+  const φ1 = rad(a.lat), φ2 = rad(b.lat), dλ = rad(b.lon - a.lon);
+  const y = Math.sin(dλ) * Math.cos(φ2), x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(dλ);
+  return (deg(Math.atan2(y, x)) + 360) % 360;
+}
+function deplacer(p, azDeg, dM) { // point à une distance et un azimut donnés
+  const δ = dM / R_TERRE, θ = rad(azDeg), φ1 = rad(p.lat), λ1 = rad(p.lon);
+  const φ2 = Math.asin(Math.sin(φ1) * Math.cos(δ) + Math.cos(φ1) * Math.sin(δ) * Math.cos(θ));
+  const λ2 = λ1 + Math.atan2(Math.sin(θ) * Math.sin(δ) * Math.cos(φ1), Math.cos(δ) - Math.sin(φ1) * Math.sin(φ2));
+  return { lat: deg(φ2), lon: deg(λ2) };
+}
+const ecart = (a, b) => ((a - b + 540) % 360) - 180; // différence d'angles dans [-180, 180]
+const fmtDist = d => d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(d < 10000 ? 1 : 0)} km`;
+
+// ---------------- Liste des repères ----------------
+function listeReperes() {
+  const l = [];
+  if (!reperes || !position) return l;
+  if (ancre) for (const [nom, az] of [["Nord", 0], ["Est", 90], ["Sud", 180], ["Ouest", 270]])
+    l.push({ groupe: "proche", nom: `${nom} (50 m)`, ...deplacer(ancre, az, reperes.proches.distance_m) });
+  l.push({ groupe: "salle", nom: reperes.salle.nom, lat: reperes.salle.lat, lon: reperes.salle.lon });
+  for (const r of reperes.lointains) l.push({ groupe: "lointain", ...r });
+  return l.filter(r => groupesActifs.has(r.groupe)).map(r => ({ ...r, d: distance(position, r), az: azimut(position, r) }));
+}
+
+// ---------------- Affichage des étiquettes ----------------
+const conteneur = document.getElementById("etiquettes"), horizon = document.getElementById("horizon");
+function dessiner() {
+  requestAnimationFrame(dessiner);
+  conteneur.querySelectorAll(".etiquette, .bord").forEach(e => e.remove());
+  const W = innerWidth, H = innerHeight, champV = CHAMP_H * H / W;
+  const yHorizon = H / 2 + inclinaison / champV * H;
+  horizon.style.top = yHorizon + "px";
+  if (cap === null || !position) return;
+  const rangs = { proche: 0, salle: 0, lointain: 0 };
+  for (const r of listeReperes().sort((a, b) => a.d - b.d)) {
+    const e = ecart(r.az, cap);
+    const texte = `${r.nom}<br><span style="font-weight:400;font-size:12px">${fmtDist(r.d)} · ${Math.round(r.az)}°</span>`;
+    if (Math.abs(e) <= CHAMP_H / 2 + 5) {
+      const x = W / 2 + e / CHAMP_H * W;
+      const dy = r.groupe === "lointain" ? -30 - 46 * rangs.lointain++ : r.groupe === "salle" ? 30 : 75 + 44 * rangs.proche++;
+      const el = document.createElement("div");
+      el.className = "etiquette " + r.groupe;
+      el.style.left = x + "px"; el.style.top = (yHorizon + dy) + "px";
+      el.innerHTML = `<div class="bulle">${texte}</div><div class="tige"></div>`;
+      conteneur.append(el);
+      const demi = el.offsetWidth / 2 + 4; // garder l'étiquette entière à l'écran
+      el.style.left = Math.max(demi, Math.min(W - demi, x)) + "px";
+    } else if (r.groupe !== "proche") { // flèche au bord de l'écran
+      const b = document.createElement("div"); b.className = "bord";
+      b.style[e < 0 ? "left" : "right"] = "4px";
+      const k = e < 0 ? rangs.bordG = (rangs.bordG || 0) + 1 : rangs.bordD = (rangs.bordD || 0) + 1;
+      b.style.top = (100 + 28 * k) + "px";  // en haut de l'écran, loin du radar
+      b.textContent = e < 0 ? `◀ ${r.nom}` : `${r.nom} ▶`;
+      conteneur.append(b);
+    }
+  }
+  dessinerRadar();
+}
+
+// ---------------- Radar (vue de dessus, nord en haut) ----------------
+function dessinerRadar() {
+  const cv = document.getElementById("radar"), c = cv.getContext("2d"), R = 140, cx = 150, cy = 150;
+  c.clearRect(0, 0, 300, 300);
+  const m2px = R / RAYON_RADAR_M;
+  c.strokeStyle = "rgba(255,255,255,.35)"; c.lineWidth = 2;
+  for (const r of [25, 50, 100]) { c.beginPath(); c.arc(cx, cy, r * m2px, 0, 2 * Math.PI); c.stroke(); }
+  c.fillStyle = "#fff"; c.font = "bold 22px system-ui"; c.textAlign = "center"; c.fillText("N", cx, 26);
+  c.font = "16px system-ui"; c.fillText("50 m", cx + 20, cy - 50 * m2px + 18);
+  // cône de vision
+  c.fillStyle = "rgba(224,169,109,.35)"; c.beginPath(); c.moveTo(cx, cy);
+  c.arc(cx, cy, R, rad(cap - 90 - CHAMP_H / 2), rad(cap - 90 + CHAMP_H / 2)); c.closePath(); c.fill();
+  // cercle de précision GPS
+  if (precisionGPS) { c.fillStyle = "rgba(31,119,180,.3)"; c.beginPath();
+    c.arc(cx, cy, Math.min(precisionGPS * m2px, R), 0, 2 * Math.PI); c.fill(); }
+  for (const r of listeReperes()) {
+    const dpx = Math.min(r.d * m2px, R - 8), a = rad(r.az - 90);
+    const x = cx + dpx * Math.cos(a), y = cy + dpx * Math.sin(a);
+    c.fillStyle = r.groupe === "proche" ? "#4aa3e0" : r.groupe === "salle" ? "#ff4d4d" : "#e0a96d";
+    c.beginPath(); c.arc(x, y, r.groupe === "lointain" ? 6 : 8, 0, 2 * Math.PI); c.fill();
+  }
+  c.fillStyle = "#fff"; c.beginPath(); c.arc(cx, cy, 6, 0, 2 * Math.PI); c.fill();
+}
+
+// ---------------- Mesures affichées ----------------
+function majMesures() {
+  const s = reperes && position ? distance(position, reperes.salle) : null;
+  const t = [];
+  if (position) t.push(`GPS ± ${Math.round(precisionGPS)} m`);
+  if (cap !== null) t.push(`cap ${Math.round(cap)}°` + (precisionCap ? ` (± ${Math.round(precisionCap)}°)` : ""));
+  if (s !== null) t.push(`salle à ${fmtDist(s)}`);
+  document.getElementById("mesures").textContent = t.join(" · ") || "—";
+  if (!simulation && position && cap !== null) document.getElementById("statut").textContent = "✅ Position et boussole actives";
+}
+
+// ---------------- Capteurs réels ----------------
+function capDepuisAngles(a, b, g) { // direction de la caméra arrière à partir d'alpha, bêta, gamma (repère Est-Nord-Haut)
+  const ca = Math.cos(rad(a)), sa = Math.sin(rad(a)), cb = Math.cos(rad(b)), sb = Math.sin(rad(b)),
+        cg = Math.cos(rad(g)), sg = Math.sin(rad(g));
+  const vx = -(ca * sg + sa * sb * cg), vy = ca * sb * cg - sa * sg, vz = -cb * cg;
+  return { cap: (deg(Math.atan2(vx, vy)) + 360) % 360, inclinaison: deg(Math.asin(Math.max(-1, Math.min(1, vz)))) };
+}
+let capLisse = null;
+function lisser(c) { // filtre passe-bas circulaire
+  if (capLisse === null) return capLisse = c;
+  return capLisse = (capLisse + ecart(c, capLisse) * 0.2 + 360) % 360;
+}
+function surOrientation(e) {
+  if (e.beta === null) return;
+  const v = capDepuisAngles(e.alpha || 0, e.beta, e.gamma || 0);
+  inclinaison = v.inclinaison;
+  if (typeof e.webkitCompassHeading === "number") { // iOS : cap magnétique fourni directement
+    cap = lisser(e.webkitCompassHeading); precisionCap = e.webkitCompassAccuracy;
+  } else if (e.absolute || e.type === "deviceorientationabsolute") {
+    cap = lisser(v.cap);
+  }
+  majMesures();
+}
+
+async function demarrer() {
+  try {
+    if (typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission)
+      await DeviceOrientationEvent.requestPermission(); // iOS : autorisation à demander après un toucher
+  } catch (e) { /* refus : on continue sans boussole */ }
+  if ("ondeviceorientationabsolute" in window) addEventListener("deviceorientationabsolute", surOrientation);
+  else addEventListener("deviceorientation", surOrientation);
+  try {
+    const flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+    document.getElementById("camera").srcObject = flux;
+  } catch (e) { document.getElementById("statut").textContent = "⚠️ Caméra inaccessible"; }
+  if (!navigator.geolocation) { document.getElementById("statut").textContent = "⚠️ Géolocalisation non disponible"; return; }
+  navigator.geolocation.watchPosition(p => {
+    position = { lat: p.coords.latitude, lon: p.coords.longitude }; precisionGPS = p.coords.accuracy;
+    if (!ancre) ancre = { ...position };
+    document.getElementById("statut").textContent = cap === null ? "🧭 GPS reçu ; en attente de la boussole…" : "✅ Position et boussole actives";
+    majMesures();
+  }, err => {
+    document.getElementById("statut").textContent = "⚠️ Position refusée ou indisponible (" + err.message + ")";
+  }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+}
+
+// ---------------- Mode simulation ----------------
+function demarrerSimulation() {
+  simulation = true;
+  document.getElementById("camera").removeAttribute("autoplay");
+  document.getElementById("simulation").style.display = "flex";
+  document.getElementById("statut").textContent = "💻 Simulation : position bruitée autour de la salle";
+  const curseur = document.getElementById("cap-simule");
+  const majCap = () => { cap = +curseur.value; document.getElementById("cap-simule-val").textContent = curseur.value + "°"; majMesures(); };
+  curseur.oninput = majCap; majCap();
+  let dx = 0, dy = 0; // marche aléatoire, comme un GPS qui « flotte »
+  const pas = () => {
+    dx = dx * 0.85 + (Math.random() - 0.5) * 6; dy = dy * 0.85 + (Math.random() - 0.5) * 6;
+    const p = deplacer(deplacer(reperes.salle, 90, dx), 0, dy);
+    position = p; precisionGPS = 8 + Math.random() * 7;
+    if (!ancre) ancre = { ...reperes.salle };
+    majMesures();
+  };
+  pas(); setInterval(pas, 1000);
+}
+
+// ---------------- Démarrage ----------------
+document.querySelectorAll("[data-groupe]").forEach(b => b.onclick = () => {
+  b.classList.toggle("actif");
+  b.classList.contains("actif") ? groupesActifs.add(b.dataset.groupe) : groupesActifs.delete(b.dataset.groupe);
+});
+fetch("reperes.json").then(r => r.json()).then(j => {
+  reperes = j;
+  document.getElementById("bouton-demarrer").onclick = () => { document.getElementById("depart").remove(); demarrer(); };
+  document.getElementById("bouton-simulation").onclick = () => { document.getElementById("depart").remove(); demarrerSimulation(); };
+  if (new URLSearchParams(location.search).has("simulation")) document.getElementById("bouton-simulation").click();
+  dessiner();
+});
+</script>
+</body>
+</html>

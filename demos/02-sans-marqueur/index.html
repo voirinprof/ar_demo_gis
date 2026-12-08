@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>02 · Maquette sur la table — RA sans marqueur</title>
+<script type="module" src="../../lib/model-viewer/4.4.0/model-viewer.min.js"></script>
+<link rel="stylesheet" href="../../commun/css/interface-ra.css">
+<style>
+  body { background: linear-gradient(#e9e4da, #cfc7b8); }
+  model-viewer { position: fixed; inset: 0; width: 100%; height: 100%; --poster-color: transparent; }
+  /* Dans model-viewer, les éléments enfants restent visibles en RA (WebXR) : on y place l'interface. */
+  model-viewer .ui { position: absolute; }
+  .bouton-ra { position: absolute; left: 50%; transform: translateX(-50%); bottom: 132px; z-index: 12;
+               font-size: 17px !important; padding: 12px 22px !important; font-weight: 700;
+               background: #e0a96d !important; color: #222 !important; border: 0 !important; text-shadow: none; }
+  .point-chaud { pointer-events: none; padding: 3px 8px; border-radius: 10px; font: 700 13px system-ui;
+                 color: #fff; background: rgba(214,40,40,.9); white-space: nowrap; transform: translateY(-24px); }
+  .point-chaud.nord { background: rgba(0,0,0,.7); }
+  #fichier { display: none; }
+</style>
+</head>
+<body>
+
+<model-viewer id="mv" src="" alt="Maquette 3D d'un terrain"
+  ar ar-modes="webxr scene-viewer quick-look" ar-placement="floor" ar-scale="auto"
+  camera-controls touch-action="pan-y" shadow-intensity="1" exposure="1.05"
+  camera-orbit="20deg 60deg 75%" environment-image="neutral">
+
+  <button slot="hotspot-sommet" class="point-chaud" id="pc-sommet" data-position="0 0 0" data-normal="0 1 0">▲ Sommet</button>
+  <button slot="hotspot-nord" class="point-chaud nord" id="pc-nord" data-position="0 0.012 -0.215" data-normal="0 1 0">N ↑</button>
+
+  <button slot="ar-button" class="bouton-ra ui-bouton">📱 Poser sur la table</button>
+
+  <div class="ui ui-haut">
+    <a class="retour" href="../../">← Toutes les démos</a>
+    <div class="statut" id="statut">Maquette 3D : faites-la tourner avec le doigt</div>
+    <div class="infos" id="infos">Chargement…</div>
+    <button class="bouton-aide" onclick="document.getElementById('aide').classList.toggle('visible')">?</button>
+  </div>
+
+  <div class="ui ui-bas">
+    <div class="groupe"><span>Exagération</span>
+      <button data-exag="1">×1 réel</button><button data-exag="2" class="actif">×2</button>
+      <button data-exag="5">×5</button><button data-exag="10">×10</button>
+    </div>
+    <div class="groupe"><span>Couche</span>
+      <span id="boutons-couches"></span>
+      <button id="bouton-fichier">📂 Mon modèle</button>
+    </div>
+  </div>
+
+  <div class="aide" id="aide">
+    <h3>À observer</h3>
+    <ol>
+      <li>Touchez <b>Poser sur la table</b> et balayez lentement la table avec le téléphone. Que fait le téléphone avant de pouvoir poser la maquette ?</li>
+      <li>Essayez sur une surface <b>unie</b> (table blanche, mur) puis sur une surface <b>texturée</b> (bois, journal). Laquelle fonctionne le mieux ? Pourquoi ?</li>
+      <li>Faites le tour de la maquette, éloignez-vous de quelques pas, revenez : reste-t-elle au même endroit ?</li>
+      <li>La maquette sait-elle où elle se trouve sur la Terre ? Où est le nord de la maquette par rapport au vrai nord ?</li>
+      <li>Comparez avec la démo 01 (avec marqueur) : qu'est-ce qui remplace le marqueur ici ?</li>
+    </ol>
+    <p style="font-size:13px;color:#555">Sur iPhone, la maquette s'ouvre dans la visionneuse RA d'Apple (Quick Look) : les boutons de la page n'y sont pas, revenez à la page pour changer l'exagération.</p>
+    <button onclick="document.getElementById('aide').classList.remove('visible')">Fermer</button>
+  </div>
+</model-viewer>
+<input type="file" id="fichier" accept=".glb,.gltf,model/gltf-binary">
+
+<script>
+const mv = document.getElementById("mv");
+const params = new URLSearchParams(location.search);
+// Jeu de modèles : dossier modeles/<jeu>/ contenant infos.json et <couche>_x<exagération>.glb
+const jeu = (params.get("jeu") || "exemple").replace(/[^a-z0-9_-]/gi, "");
+let infos = null, exag = 2, couche = "relief", modelePerso = params.get("modele");
+
+const statut = t => document.getElementById("statut").textContent = t;
+
+function majModele() {
+  if (modelePerso) { mv.src = modelePerso; return; }
+  mv.src = `modeles/${jeu}/${couche}_x${exag}.glb`;
+  if (!infos) return;
+  const s = infos.sommet;
+  if (s) {
+    mv.updateHotspot({ name: "hotspot-sommet", position: `${s.x} ${s.y_base + s.y_par_exag * exag} ${s.z}` });
+    document.getElementById("pc-sommet").textContent = infos.alt_sommet ? `▲ ${Math.round(infos.alt_sommet)} m` : "▲ Sommet";
+  }
+  if (infos.nord) mv.updateHotspot({ name: "hotspot-nord", position: `${infos.nord.x} ${infos.nord.y} ${infos.nord.z}` });
+  const t = [infos.nom];
+  if (infos.cote_m) t.push(`maquette de ${Math.round(infos.cote_maquette_m * 100)} cm = ${(infos.cote_m / 1000).toLocaleString("fr-CA")} km`);
+  if (infos.echelle) t.push(`1:${infos.echelle.toLocaleString("fr-CA")}`);
+  t.push(`exagération ×${exag}`);
+  document.getElementById("infos").textContent = t.join(" · ");
+}
+
+document.querySelectorAll("[data-exag]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-exag]").forEach(x => x.classList.remove("actif")); b.classList.add("actif");
+  exag = +b.dataset.exag; modelePerso = null; majModele();
+});
+const NOMS_COUCHES = { relief: "Relief", courbes: "Courbes", ombrage: "Ombrage", ortho: "Orthophoto", carte: "Carte" };
+function creerBoutonsCouches() { // un bouton par couche listée dans infos.json
+  const zone = document.getElementById("boutons-couches"); zone.innerHTML = "";
+  zone.style.display = infos.couches.length > 1 ? "contents" : "none";
+  for (const c of infos.couches) {
+    const b = document.createElement("button"); b.dataset.couche = c; b.textContent = NOMS_COUCHES[c] || c;
+    b.onclick = () => {
+      document.querySelectorAll("[data-couche]").forEach(x => x.classList.remove("actif")); b.classList.add("actif");
+      couche = c; modelePerso = null; majModele();
+    };
+    zone.append(b);
+  }
+}
+document.getElementById("bouton-fichier").onclick = () => document.getElementById("fichier").click();
+document.getElementById("fichier").onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  modelePerso = URL.createObjectURL(f); majModele();
+  document.querySelectorAll(".point-chaud").forEach(p => p.style.display = "none");
+  document.getElementById("infos").textContent = `Modèle chargé : ${f.name} (1 unité du fichier = 1 m en RA)`;
+};
+
+mv.addEventListener("load", () => {
+  if (!mv.canActivateAR) statut("RA non disponible sur cet appareil : manipulez la maquette en 3D");
+});
+mv.addEventListener("error", () => statut("⚠️ Impossible de charger le modèle"));
+mv.addEventListener("ar-status", e => {
+  const s = e.detail.status;
+  if (s === "session-started") statut("🔍 Balayez lentement la table pour la détecter…");
+  else if (s === "object-placed") statut("✅ Maquette posée : glissez pour la déplacer, pincez pour la redimensionner");
+  else if (s === "failed") statut("⚠️ La RA n'a pas pu démarrer sur cet appareil");
+  else if (s === "not-presenting") statut("Maquette 3D : faites-la tourner avec le doigt");
+});
+mv.addEventListener("ar-tracking", e => {
+  if (e.detail.status === "not-tracking") statut("⚠️ Suivi perdu : visez une surface texturée et bien éclairée");
+});
+
+Promise.all([fetch(`modeles/${jeu}/infos.json`).then(r => { if (!r.ok) throw new Error(jeu); return r.json(); }),
+             customElements.whenDefined("model-viewer")]).then(([j]) => {
+  infos = j;
+  // n'afficher que les exagérations et couches présentes dans ce jeu
+  document.querySelectorAll("[data-exag]").forEach(x => x.style.display = infos.exagerations.includes(+x.dataset.exag) ? "" : "none");
+  creerBoutonsCouches();
+  exag = infos.exagerations.includes(2) ? 2 : infos.exagerations[0];
+  couche = infos.couches[0];
+  if (params.get("exag") && infos.exagerations.includes(+params.get("exag"))) exag = +params.get("exag");
+  document.querySelectorAll("[data-exag]").forEach(x => x.classList.toggle("actif", +x.dataset.exag === exag));
+  document.querySelectorAll("[data-couche]").forEach(x => x.classList.toggle("actif", x.dataset.couche === couche));
+  majModele();
+  if (modelePerso) document.querySelectorAll(".point-chaud").forEach(p => p.style.display = "none");
+}).catch(() => statut(`⚠️ Jeu de modèles « ${jeu} » introuvable (modeles/${jeu}/infos.json)`));
+</script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+{
+  "nom": "Terrain d'exemple (synthétique)",
+  "cote_maquette_m": 0.4,
+  "cote_m": 8000,
+  "echelle": 20000,
+  "alt_sommet": 831.5,
+  "equidistance": 50,
+  "exagerations": [
+    1,
+    2,
+    5,
+    10
+  ],
+  "couches": [
+    "relief",
+    "courbes"
+  ],
+  "sommet": {
+    "x": -0.0102,
+    "z": -0.0227,
+    "y_base": 0.008,
+    "y_par_exag": 0.03032
+  },
+  "nord": {
+    "x": 0,
+    "y": 0.012,
+    "z": -0.215
+  }
+}
